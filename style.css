@@ -1,0 +1,45 @@
+body { font-family: system-ui, sans-serif; max-width: 520px; margin: 0 auto; padding: 16px; background: #f4f4f4; }
+h1 { font-size: 22px; }
+h2 { font-size: 17px; }
+
+/* Ev özeti */
+.izgara { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.oda-kutu { border: 0; border-radius: 12px; padding: 16px 10px; min-height: 90px; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.4); cursor: pointer; text-align: left; font-family: inherit; display: flex; flex-direction: column; justify-content: space-between; }
+.oda-kutu b { font-size: 16px; }
+.oda-kutu small { font-size: 12px; }
+
+/* Oda içi */
+.ust { display: flex; justify-content: space-between; gap: 8px; }
+.geri { padding: 8px 12px; font-size: 15px; border: 1px solid #bbb; border-radius: 6px; background: #fff; cursor: pointer; }
+.geri.aktif { background: #1a73e8; color: #fff; border-color: #1a73e8; }
+
+.plan { position: relative; width: 100%; aspect-ratio: 1 / 1; background: #fff; border: 4px solid #444; border-radius: 6px; box-sizing: border-box; overflow: hidden;
+  background-image: linear-gradient(#eee 1px, transparent 1px), linear-gradient(90deg, #eee 1px, transparent 1px); background-size: 10% 10%; }
+.plan.duzenleniyor { border-color: #1a73e8; }
+.sekil-koseli { border-radius: 3px; }
+.sekil-yuvarlak { border-radius: 18px; }
+.sekil-oval { border-radius: 50%; align-items: center; text-align: center; justify-content: center !important; }
+.parca { position: absolute; box-sizing: border-box; padding: 6px; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.45); overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; user-select: none; }
+.parca b { font-size: 14px; line-height: 1.1; }
+.parca small { font-size: 11px; }
+.parca.secili { outline: 3px solid #222; }
+.plan.duzenleniyor .parca { cursor: grab; touch-action: none; }
+.parca.suruklenen { cursor: grabbing; opacity: .85; z-index: 5; }
+
+.panel { margin-top: 10px; padding: 12px; border-radius: 8px; background: #e8e8e8; }
+.panel p { margin: 0; }
+.panel.renkli { color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.4); }
+.panel b { font-size: 18px; }
+.panel small { display: block; margin: 4px 0 8px; }
+.panel button { padding: 8px 14px; border: 0; border-radius: 6px; font-size: 15px; cursor: pointer; margin-right: 6px; }
+.panel .sil { background: rgba(255,255,255,.35); color: #fff; }
+.panel .sekil-btn { background: #fff; border: 1px solid #bbb; }
+.panel .sekil-btn.aktif { background: #1a73e8; color: #fff; border-color: #1a73e8; }
+.tutamac { position: absolute; right: 4px; bottom: 4px; width: 22px; height: 22px; background: #222; border-radius: 50%; opacity: .85; touch-action: none; cursor: nwse-resize; }
+.sekil-oval .tutamac { right: 12%; bottom: 12%; }
+.duzen-form { display: grid; gap: 8px; }
+.duzen-form input { padding: 8px; font-size: 15px; }
+.duzen-form input[type=number] { width: 70px; }
+
+.form { margin-top: 20px; display: grid; gap: 8px; }
+.form input, .form button { padding: 8px; font-size: 15px; }

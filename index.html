@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ev Görev Haritası</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#2ea043">
+  <!-- iPhone için -->
+  <link rel="apple-touch-icon" href="ikonlar/ikon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Ev Görevleri">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <h1>Ev Görev Haritası</h1>
+  <div id="ana"></div>
+
+  <script src="veri.js"></script>
+  <script src="app.js"></script>
+  <script>
+    // Telefona kaydetme (çevrimdışı çalışma). Bilgisayarda dosyaya çift tıklayınca çalışmaz, sorun değil.
+    if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    }
+  </script>
+</body>
+</html>
