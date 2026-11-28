@@ -41,5 +41,13 @@ h2 { font-size: 17px; }
 .duzen-form input { padding: 8px; font-size: 15px; }
 .duzen-form input[type=number] { width: 70px; }
 
+.paylasim { margin-top: 28px; padding: 14px; background: #fff; border: 1px solid #ccc; border-radius: 10px; display: grid; gap: 8px; }
+.paylasim h2, .paylasim p { margin: 0; }
+.paylasim form { display: grid; gap: 8px; }
+.paylasim input, .paylasim button { padding: 10px; font-size: 15px; }
+.paylasim .kod { font-family: monospace; font-size: 17px; background: #f0f0f0; padding: 10px; border-radius: 6px; word-break: break-all; user-select: all; }
+.paylasim .sil-btn { background: #fff; border: 1px solid #c33; color: #c33; border-radius: 6px; }
+.paylasim .hata { color: #c33; }
+.paylasim .hata:empty { display: none; }
 .form { margin-top: 20px; display: grid; gap: 8px; }
 .form input, .form button { padding: 8px; font-size: 15px; }

@@ -4,6 +4,7 @@ let seciliId = null;        // odada seçili eşya
 let duzenle = false;        // "Yerleştir" modu
 let duzenleGorevId = null;  // görev bilgisi düzenlenen eşya
 let surukluyor = false;
+let bekleyenUzak = null;    // eşten gelen ama o an ekrana uygulanamayan güncelleme
 
 const VARSAYILAN_W = 28; // eşya kutusu genişliği (planın yüzdesi)
 const VARSAYILAN_H = 16; // eşya kutusu yüksekliği (planın yüzdesi)
@@ -68,6 +69,7 @@ function konumGaranti(oda) {
 }
 
 function kaydetVeCiz() {
+  bekleyenUzak = null;
   Veri.kaydet(veri);
   ciz();
 }
@@ -113,6 +115,111 @@ function ozetCiz(ana) {
     kaydetVeCiz();
   };
   ana.appendChild(form);
+
+  paylasimCiz(ana);
+}
+
+// ---------- Eşle paylaşım ----------
+const DURUM_YAZILARI = {
+  yerel: "Sadece bu telefonda",
+  bagli: "Bağlı ✓ eşinle eşitleniyor",
+  cevrimdisi: "Çevrimdışı. İnternet gelince eşitlenecek",
+  hata: "Kaydedilemedi. Firestore kurallarını kontrol et"
+};
+
+function durumGuncelle() {
+  const el = document.getElementById("durumYazi");
+  if (el) el.textContent = DURUM_YAZILARI[Veri.durumu()];
+}
+
+function kodGoster(kod) {
+  return kod.match(/.{1,4}/g).join("-");
+}
+
+function paylasimCiz(ana) {
+  const kutu = document.createElement("div");
+  kutu.className = "paylasim";
+  const hata = document.createElement("p");
+  hata.className = "hata";
+
+  const kod = Veri.evKodu();
+  if (!kod) {
+    kutu.innerHTML = `<h2>Eşle paylaş</h2>
+      <p>Şu an veriler sadece bu telefonda. Eşinle ortak kullanmak için:</p>
+      <p><b>1.</b> Bir telefonda "Ev kodu oluştur"a bas.<br>
+         <b>2.</b> Çıkan kodu diğer telefonda aşağıdaki kutuya yaz.</p>`;
+    const olustur = document.createElement("button");
+    olustur.textContent = "Ev kodu oluştur";
+    olustur.onclick = async () => {
+      olustur.disabled = true;
+      olustur.textContent = "Oluşturuluyor...";
+      try {
+        await Veri.olustur(veri);
+        ciz();
+      } catch (e) {
+        hata.textContent = e.message || "Oluşturulamadı. İnternetini kontrol et.";
+        olustur.disabled = false;
+        olustur.textContent = "Ev kodu oluştur";
+      }
+    };
+    kutu.appendChild(olustur);
+
+    const f = document.createElement("form");
+    f.innerHTML = `<input placeholder="Eşinin ev kodu" autocomplete="off" autocapitalize="off" required>
+      <button type="submit">Bağlan</button>`;
+    const btn = f.querySelector("button");
+    f.onsubmit = async e => {
+      e.preventDefault();
+      if (!btn.dataset.emin) {
+        btn.dataset.emin = "1";
+        btn.textContent = "Bu telefondaki veriler silinecek, emin misin?";
+        return;
+      }
+      btn.disabled = true;
+      try {
+        veri = await Veri.baglan(f.querySelector("input").value);
+        acikOdaId = null;
+        ciz();
+      } catch (err) {
+        hata.textContent = err.message || "Bağlanılamadı.";
+        btn.disabled = false;
+        delete btn.dataset.emin;
+        btn.textContent = "Bağlan";
+      }
+    };
+    kutu.appendChild(f);
+  } else {
+    kutu.innerHTML = `<h2>Eşle paylaş</h2>
+      <p>Durum: <b id="durumYazi">${DURUM_YAZILARI[Veri.durumu()]}</b></p>
+      <p>Ev kodun (sadece eşinle paylaş):</p>
+      <p class="kod">${kodGoster(kod)}</p>`;
+    const kopyala = document.createElement("button");
+    kopyala.textContent = "Kodu kopyala";
+    kopyala.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(kodGoster(kod));
+        kopyala.textContent = "Kopyalandı ✓";
+      } catch (e) {
+        kopyala.textContent = "Kopyalanamadı, kodu elle yaz";
+      }
+    };
+    const kes = document.createElement("button");
+    kes.className = "sil-btn";
+    kes.textContent = "Bağlantıyı kes";
+    kes.onclick = () => {
+      if (kes.dataset.emin) {
+        Veri.kes();
+        ciz();
+      } else {
+        kes.dataset.emin = "1";
+        kes.textContent = "Emin misin? (veriler bu telefonda kalır)";
+      }
+    };
+    kutu.appendChild(kopyala);
+    kutu.appendChild(kes);
+  }
+  kutu.appendChild(hata);
+  ana.appendChild(kutu);
 }
 
 // ---------- Oda içi (plan ekranı) ----------
@@ -342,10 +449,32 @@ function odaCiz(ana) {
   ana.appendChild(form);
 }
 
+// Sürüklerken veya yazı yazarken ekranı bozma
+function ekranMesgul() {
+  return surukluyor || (document.activeElement && document.activeElement.tagName === "INPUT");
+}
+
+// Eşinden güncelleme geldi
+function uzakGeldi(yeni) {
+  if (ekranMesgul()) { bekleyenUzak = yeni; return; }
+  veri = yeni;
+  ciz();
+}
+
+Veri.baslat(uzakGeldi, durumGuncelle);
 ciz();
+
 setInterval(() => {
-  // Sürüklerken veya yazı yazarken ekranı bozma
-  if (surukluyor) return;
-  if (document.activeElement && document.activeElement.tagName === "INPUT") return;
+  if (ekranMesgul()) return;
+  if (bekleyenUzak) { veri = bekleyenUzak; bekleyenUzak = null; }
   ciz();
 }, 60 * 1000);
+
+// Bekleyen güncelleme varsa meşguliyet bitince hemen uygula
+setInterval(() => {
+  if (bekleyenUzak && !ekranMesgul()) {
+    veri = bekleyenUzak;
+    bekleyenUzak = null;
+    ciz();
+  }
+}, 3000);

@@ -1,6 +1,6 @@
 // Service worker: uygulama dosyalarını telefona kaydeder, internet yokken de açılır.
 // Dosyaları güncellediğinde SURUM numarasını artır ki telefonlar yeni sürümü alsın.
-const SURUM = "v1";
+const SURUM = "v2";
 const DOSYALAR = [
   "./",
   "index.html",
@@ -28,6 +28,10 @@ self.addEventListener("activate", e => {
 // Önce internetten dene (hep güncel kalsın), olmazsa kayıtlı kopyayı göster.
 self.addEventListener("fetch", e => {
   if (e.request.method !== "GET") return;
+  // Sadece kendi dosyalarımızı ve Firebase kütüphanesini ele al.
+  // Firestore'un canlı bağlantısına (googleapis) karışma.
+  const adres = new URL(e.request.url);
+  if (adres.origin !== self.location.origin && adres.hostname !== "www.gstatic.com") return;
   e.respondWith(
     fetch(e.request)
       .then(yanit => {
