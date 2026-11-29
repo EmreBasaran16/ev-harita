@@ -32,7 +32,10 @@ const ILK_ODALAR = [
 // Veri biçimi: odalar[] → esyalar[] → gorevler[]
 //   oda   = { id, ad, esyalar: [] }
 //   esya  = { id, esya, x, y, w, h, sekil, gorevler: [] }
+//   oda.acikliklar[] = { id, tur: "kapi"|"pencere", duvar: "ust"|"alt"|"sol"|"sag", konum (cm), genislik (cm) }
 //   gorev = { id, ad, gun, sonYapilan, sonYapan }
+//   gorev.efor = "cok-kisa"|"kisa"|"orta"|"uzun" (yoksa "kisa"); veri.puan = { arsiv, kayitlar: [{id, kim, p, ts, ad, ref}] }
+//   veri.isler[] = { id, baslik, not, acan, kime ("emre"|"irem"|"ikisi"), odaId|null, durum ("acik"|"bitti"), acilis, bitis, bitiren }
 function ilkVeri() {
   const simdi = Date.now();
   const odalar = ILK_ODALAR.map((ad, i) => ({ id: i + 1, ad, esyalar: [] }));
@@ -62,9 +65,15 @@ function gocYap(v) {
     delete oda.gorevler;
     // Oda geneli görevler (planda kutusu olmayan). Alan adı "genel": eski sürümler bu alana dokunmaz.
     if (!Array.isArray(oda.genel)) oda.genel = [];
+    // Kapı ve pencereler (planda duvar üzerinde)
+    if (!Array.isArray(oda.acikliklar)) oda.acikliklar = [];
   });
   // Tüm ev görevleri
   if (!Array.isArray(v.evGenel)) v.evGenel = [];
+  // İş panosu: tek seferlik işler (tekrar etmez)
+  if (!Array.isArray(v.isler)) v.isler = [];
+  // Ortak puan günlüğü: toplam = arsiv + kayıtların toplamı (eski kayıtlar arşive eklenir)
+  if (!v.puan || !Array.isArray(v.puan.kayitlar)) v.puan = { arsiv: 0, kayitlar: [] };
   return v;
 }
 

@@ -42,7 +42,17 @@ const ENVANTER = [
   { tur: "bitki", ad: "Bitki", wc: 35, hc: 35, sekil: "oval",
     svg: '<circle cx="50" cy="50" r="42"/><circle cx="50" cy="50" r="16"/><line x1="50" y1="8" x2="50" y2="34"/><line x1="50" y1="66" x2="50" y2="92"/><line x1="8" y1="50" x2="34" y2="50"/><line x1="66" y1="50" x2="92" y2="50"/>' },
   { tur: "cop-kovasi", ad: "Çöp kovası", wc: 30, hc: 30, sekil: "oval",
-    svg: '<circle cx="50" cy="50" r="42"/><circle cx="50" cy="50" r="28"/>' }
+    svg: '<circle cx="50" cy="50" r="42"/><circle cx="50" cy="50" r="28"/>' },
+  { tur: "bebek-yatagi", ad: "Bebek yatağı", wc: 70, hc: 130, sekil: "koseli",
+    svg: '<rect x="4" y="4" width="92" height="92" rx="4"/><rect x="14" y="14" width="72" height="72" rx="3"/><rect x="28" y="18" width="44" height="14" rx="5"/>' },
+  { tur: "sifonyer", ad: "Şifonyer", wc: 90, hc: 45, sekil: "koseli",
+    svg: '<rect x="4" y="4" width="92" height="92" rx="3"/><line x1="4" y1="36" x2="96" y2="36"/><line x1="4" y1="68" x2="96" y2="68"/>' },
+  { tur: "komodin", ad: "Komodin", wc: 40, hc: 40, sekil: "koseli",
+    svg: '<rect x="6" y="6" width="88" height="88" rx="5"/><rect x="20" y="20" width="60" height="60" rx="3"/><circle cx="50" cy="50" r="6"/>' },
+  { tur: "tezgah", ad: "Tezgah", wc: 240, hc: 60, sekil: "koseli",
+    svg: '<rect x="4" y="4" width="92" height="92" rx="2"/><rect x="12" y="12" width="76" height="76" rx="2"/>' },
+  { tur: "alaturka", ad: "Alaturka tuvalet", wc: 60, hc: 80, sekil: "koseli",
+    svg: '<rect x="4" y="4" width="92" height="92" rx="6"/><rect x="22" y="12" width="20" height="26" rx="4"/><rect x="58" y="12" width="20" height="26" rx="4"/><ellipse cx="50" cy="66" rx="22" ry="22"/><ellipse cx="50" cy="66" rx="9" ry="9"/>' }
 ];
 
 function envanterBul(tur) {

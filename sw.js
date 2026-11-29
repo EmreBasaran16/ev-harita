@@ -1,6 +1,6 @@
 // Service worker: uygulama dosyalarını telefona kaydeder, internet yokken de açılır.
 // Dosyaları güncellediğinde SURUM numarasını artır ki telefonlar yeni sürümü alsın.
-const SURUM = "v18";
+const SURUM = "v30";
 const DOSYALAR = [
   "./",
   "index.html",
@@ -8,6 +8,9 @@ const DOSYALAR = [
   "veri.js",
   "app.js",
   "envanter.js",
+  "piksel.js",
+  "sahne.js",
+  "sahne-atlas.png",
   "manifest.json",
   "ikonlar/ikon-192.png",
   "ikonlar/ikon-512.png",

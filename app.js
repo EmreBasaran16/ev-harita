@@ -6,6 +6,18 @@ let panelDuzen = null;      // panelde açık form: {tur: "yeni" | "gorev" | "es
 let surukluyor = false;
 let acikBolum = {};         // açık katlanır bölümler: {ev: true, oda: true, yeniOda: true, yeniEsya: true}
 let acikGorevId = null;     // satırı açık (butonları görünen) görev
+let acikIsId = null;        // satırı açık iş panosu işi
+let acikAcikId = null;      // ayarları açık kapı/pencere
+let odaListeModu = false;   // oda ekranında plan yerine görev listesi
+// Ev ekranı görünümü: "oda" (oda kutuları) | "liste" (tüm görevler, acilden başlayarak). Bu telefonda hatırlanır.
+// Piksel görünüm (eşya çizimleri + zemin dokusu). Varsayılan açık; bu telefonda hatırlanır.
+let pikselMod = true;
+try { if (localStorage.getItem("ev-harita-piksel") === "0") pikselMod = false; } catch (e) { /* kayıt yoksa açık */ }
+// Oda ekranı: "Sahne" (3/4 bakış, duvarlı) ya da "Plan" (kuşbakışı, düzenleme). Piksel görünüm açıkken geçerli; bu telefonda hatırlanır.
+let sahneModu = true;
+try { if (localStorage.getItem("ev-harita-sahne") === "0") sahneModu = false; } catch (e) { /* kayıt yoksa sahne */ }
+let evGorunum = "oda";
+try { if (localStorage.getItem("ev-harita-gorunum") === "liste") evGorunum = "liste"; } catch (e) { /* kayıt yoksa oda görünümü */ }
 let bekleyenUzak = null;    // eşten gelen ama o an ekrana uygulanamayan güncelleme
 
 const VARSAYILAN_W = 28; // eşya kutusu genişliği (planın yüzdesi)
@@ -44,6 +56,8 @@ function olcuUygula(oda, yeniEn, yeniBoy) {
   });
   oda.en = yeniEn;
   oda.boy = yeniBoy;
+  // Kapı ve pencereler yeni duvar uzunluğuna sığsın
+  (oda.acikliklar || []).forEach(a => acikSinirla(a, { en: yeniEn, boy: yeniBoy }));
 }
 const GORUNSUZ = "hsl(215, 12%, 48%)"; // görevi olmayan eşyanın rengi
 
@@ -77,6 +91,11 @@ function oran(t) {
 // Yeşilden (120) kırmızıya (0) akan renk
 function renk(o) {
   return `hsl(${120 * (1 - o)}, 65%, 40%)`;
+}
+
+// Aynı renk, saydam (a = 0..1): piksel görünümde çizimin arkasındaki renk lekesi için
+function renkA(o, a) {
+  return `hsla(${120 * (1 - o)}, 65%, 40%, ${a})`;
 }
 
 function kalanYazi(t) {
@@ -132,13 +151,57 @@ function bosYer(oda, w, h) {
   return { x: 2, y: 2 };
 }
 
+// ---------- Geri al / ileri al ----------
+// Her kayıttan önceki hâl saklanır (en fazla MAX_GERI adım). Sadece bu telefonda ve uygulama açıkken geçerli.
+// Eşinden bir değişiklik gelirse geçmiş silinir: geri almak onun yaptığını da silmesin.
+const MAX_GERI = 10;
+let sonDurumJson = JSON.stringify(veri); // en son kaydedilen/yüklenen hâl
+let geriYigin = [];
+let ileriYigin = [];
+
+function geriGecmisiSifirla() {
+  geriYigin = [];
+  ileriYigin = [];
+  sonDurumJson = JSON.stringify(veri);
+}
+
+// Dışarıdan (eşten) gelen veriyi uygula ve geçmişi sıfırla
+function veriyiDegistir(yeni) {
+  veri = yeni;
+  geriGecmisiSifirla();
+}
+
+// Geri al (yon = "geri") ya da ileri al (yon = "ileri")
+function gecmiseGit(yon) {
+  const kaynak = yon === "geri" ? geriYigin : ileriYigin;
+  const hedefYigin = yon === "geri" ? ileriYigin : geriYigin;
+  if (kaynak.length === 0) return;
+  hedefYigin.push(JSON.stringify(veri));
+  const hedef = kaynak.pop();
+  veri = JSON.parse(hedef);
+  sonDurumJson = hedef;
+  bekleyenUzak = null;
+  Veri.kaydet(veri);
+  ciz();
+  bildirimGoster(yon === "geri" ? "↶ Geri alındı" : "↷ İleri alındı");
+}
+
 function kaydetVeCiz() {
   bekleyenUzak = null;
+  const yeni = JSON.stringify(veri);
+  if (yeni !== sonDurumJson) {
+    geriYigin.push(sonDurumJson);
+    if (geriYigin.length > MAX_GERI) geriYigin.shift();
+    ileriYigin = []; // yeni bir değişiklik yapınca ileri alınacak bir şey kalmaz
+    sonDurumJson = yeni;
+  }
   Veri.kaydet(veri);
   ciz();
 }
 
 function ciz() {
+  // Geri alma bir odayı yok ettiyse (ör. yeni eklenen oda) ev ekranına dön
+  if (acikOdaId !== null && !veri.odalar.some(o => o.id === acikOdaId)) acikOdaId = null;
   const ana = document.getElementById("ana");
   const kaydirma = window.scrollY; // yeniden çizince sayfa başa atlamasın
   ana.innerHTML = "";
@@ -197,12 +260,46 @@ function kimlikSeridi(ana) {
   const degistir = document.createElement("button");
   degistir.textContent = "Değiştir";
   degistir.onclick = () => { Veri.benSil(); ciz(); };
-  serit.appendChild(degistir);
+  // Geri al / ileri al düğmeleri
+  const gecmis = document.createElement("span");
+  gecmis.className = "gecmis-dugme";
+  [["geri", "↶", geriYigin, "Geri al"], ["ileri", "↷", ileriYigin, "İleri al"]].forEach(([yon, isaret, yigin, ad]) => {
+    const b = document.createElement("button");
+    b.textContent = isaret;
+    b.title = yigin.length ? `${ad} (${yigin.length})` : ad;
+    b.setAttribute("aria-label", b.title);
+    b.disabled = yigin.length === 0;
+    b.onclick = () => gecmiseGit(yon);
+    gecmis.appendChild(b);
+  });
+  const sag = document.createElement("span");
+  sag.className = "kimlik-sag";
+  sag.appendChild(gecmis);
+  sag.appendChild(degistir);
+  serit.appendChild(sag);
   ana.appendChild(serit);
 }
 
 // ---------- Ev özeti ----------
 function ozetCiz(ana) {
+  puanKartiCiz(ana);
+
+  // Görünüm seçici: oda kutuları ya da tüm görevlerin listesi
+  const seg = document.createElement("div");
+  seg.className = "gorunum-seg";
+  [["oda", "🏠 Odalar"], ["liste", "📋 Görev listesi"]].forEach(([anahtar, yazi]) => {
+    const b = document.createElement("button");
+    b.className = evGorunum === anahtar ? "aktif" : "";
+    b.textContent = yazi;
+    b.onclick = () => {
+      evGorunum = anahtar;
+      try { localStorage.setItem("ev-harita-gorunum", anahtar); } catch (e) { /* kayıt başarısızsa sadece bu oturumda geçerli */ }
+      ciz();
+    };
+    seg.appendChild(b);
+  });
+  ana.appendChild(seg);
+
   const izgara = document.createElement("div");
   izgara.className = "izgara";
 
@@ -232,11 +329,30 @@ function ozetCiz(ana) {
     } else {
       not = guvenli(girdiler[0].yazi);
     }
-    kutu.innerHTML = `<b>${guvenli(oda.ad)}</b>${noktalar}<small>${not}</small>`;
+    // Odada açık iş varsa köşede uyarı rozeti
+    const acikIsSayi = acikIsler(oda.id).length;
+    const uyari = acikIsSayi > 0 ? `<span class="is-uyari">⚠ ${acikIsSayi} iş</span>` : "";
+    kutu.innerHTML = `<div class="oda-bas"><b>${guvenli(oda.ad)}</b>${uyari}</div>${noktalar}<small>${not}</small>`;
     kutu.onclick = () => { acikOdaId = oda.id; seciliId = null; panelDuzen = null; duzenle = false; ciz(); };
     izgara.appendChild(kutu);
   });
-  ana.appendChild(izgara);
+  if (evGorunum === "liste") {
+    const kap = document.createElement("div");
+    kap.className = "panel liste-panel";
+    listeIcerigiCiz(kap, null, false);
+    ana.appendChild(kap);
+  } else {
+    ana.appendChild(izgara);
+  }
+
+  // İş panosu: tek seferlik işler ve hatırlatmalar (ör. mutfak borusu akıtıyor)
+  const acikTum = acikIsler(null);
+  if (bolum(ana, "isPanosu", "İş panosu", acikTum.length, IS_RENGI)) {
+    const isPanel = document.createElement("div");
+    isPanel.className = "panel";
+    isPanosuCiz(isPanel, null, "ev");
+    ana.appendChild(isPanel);
+  }
 
   // Tüm ev görevleri (hiçbir odaya ait değil: ör. süpür, evi sil)
   if (bolum(ana, "ev", "Evin geneline görev", veri.evGenel.length, listeRenk(veri.evGenel))) {
@@ -245,6 +361,8 @@ function ozetCiz(ana) {
     gorevListesi(evPanel, veri, "evGenel", "ev", "Henüz evin geneline görev yok (ör. Süpür, Evi sil).");
     ana.appendChild(evPanel);
   }
+
+  gecmisCiz(ana);
 
   if (bolum(ana, "yeniOda", "+ Yeni oda ekle", null)) {
     const form = document.createElement("form");
@@ -270,6 +388,8 @@ function ozetCiz(ana) {
     ana.appendChild(form);
   }
 
+  gorunumAyariCiz(ana);
+  yedekCiz(ana);
   paylasimCiz(ana);
 }
 
@@ -333,7 +453,7 @@ function paylasimCiz(ana) {
       }
       btn.disabled = true;
       try {
-        veri = await Veri.baglan(f.querySelector("input").value);
+        veriyiDegistir(await Veri.baglan(f.querySelector("input").value));
         acikOdaId = null;
         ciz();
       } catch (err) {
@@ -378,6 +498,376 @@ function paylasimCiz(ana) {
   ana.appendChild(kutu);
 }
 
+// ---------- Görev listesi (acil olandan acil olmayana) ----------
+// Kaynak: tekrar eden görevler (eşya, oda geneli, evin geneli). Tek seferlik işler iş panosunda kalır.
+
+// Tüm görevler (odaId verilirse sadece o odanınkiler), en acilden başlayarak
+function tumGorevler(odaId) {
+  const liste = [];
+  veri.odalar.filter(o => odaId === null || o.id === odaId).forEach(o => {
+    o.esyalar.forEach(e => e.gorevler.forEach(t => liste.push({
+      t, baglam: odaId === null ? `${o.ad} · ${e.esya}` : e.esya, puanBaglam: e.esya, odaId: o.id, esyaId: e.id
+    })));
+    o.genel.forEach(t => liste.push({
+      t, baglam: odaId === null ? `${o.ad} · genel` : "Oda geneli", puanBaglam: o.ad, odaId: o.id, esyaId: null
+    }));
+  });
+  if (odaId === null) veri.evGenel.forEach(t => liste.push({ t, baglam: "Evin geneli", puanBaglam: "Ev", odaId: null, esyaId: null }));
+  return liste.sort((a, b) => oran(b.t) - oran(a.t));
+}
+
+// "Yaptım": puan ver (süre dolma oranına göre), sayacı sıfırla
+function gorevYapildi(t, baglam) {
+  const ef = eforBul(t.efor);
+  puanVer(Veri.ben(), ef.puan, Math.max(PUAN_ALT_ORAN, oran(t)), `${baglam} · ${t.ad}`, t.id);
+  t.sonYapilan = Date.now();
+  t.sonYapan = Veri.ben();
+  acikGorevId = null;
+  kaydetVeCiz();
+}
+
+// Liste ekranının içeriği: önce tek seferlik açık işler (iş panosundan), sonra tekrar eden görevler (acilden başlayarak).
+// odaId = null: tüm ev (evin geneli dahil), değilse sadece o oda. odaIcinde: oda ekranındaki liste mi
+function listeIcerigiCiz(kap, odaId, odaIcinde) {
+  const isler = acikIsler(odaId);
+  const gorevler = tumGorevler(odaId);
+  if (isler.length === 0 && gorevler.length === 0) {
+    const p = document.createElement("p");
+    p.textContent = odaId === null ? "Henüz görev ya da iş yok." : "Bu odada görev ya da iş yok.";
+    kap.appendChild(p);
+    return;
+  }
+  if (isler.length > 0) {
+    if (gorevler.length > 0) kap.appendChild(listeBaslik(`Tek seferlik işler (${isler.length})`));
+    isSatirlariCiz(kap, isler, odaIcinde);
+  }
+  if (gorevler.length > 0) {
+    if (isler.length > 0) kap.appendChild(listeBaslik(`Tekrar eden görevler (${gorevler.length})`));
+    gorevSatirListesiCiz(kap, gorevler, "", odaIcinde);
+  }
+}
+
+function listeBaslik(yazi) {
+  const h = document.createElement("p");
+  h.className = "liste-baslik";
+  h.textContent = yazi;
+  return h;
+}
+
+// Bir tek seferlik işi bitir: puan ver, "biten işler"e taşı
+function isYapildi(i) {
+  puanVer(Veri.ben(), eforBul(i.efor).puan, 1, i.baslik, i.id);
+  i.durum = "bitti";
+  i.bitis = Date.now();
+  i.bitiren = Veri.ben();
+  acikIsId = null;
+  kaydetVeCiz();
+}
+
+// Listede tek seferlik işler: beyaz kart, kişiye göre renkli sol çizgi (görevlerden ayırt edilsin)
+function isSatirlariCiz(kap, isler, odaIcinde) {
+  isler.forEach(i => {
+    const acik = acikIsId === i.id;
+    const odaAd = i.odaId != null ? odaAdiBul(i.odaId) : "";
+    const satir = document.createElement("div");
+    satir.className = "is-satir";
+    satir.style.borderLeftColor = KIME_RENK[i.kime] || "#888";
+    const ust = document.createElement("div");
+    ust.className = "is-ust";
+    ust.innerHTML = `<div class="sol"><b>${guvenli(i.baslik)}</b><small class="baglam">${guvenli(odaAd ? odaAd + " · iş" : "Tek seferlik iş")}</small></div>`
+      + `<span class="is-kime" style="background:${KIME_RENK[i.kime] || "#888"}">${guvenli(kimeYazi(i.kime))}</span>`;
+    ust.onclick = () => { acikIsId = acik ? null : i.id; ciz(); };
+    satir.appendChild(ust);
+    if (acik) {
+      const detay = document.createElement("div");
+      detay.className = "is-detay";
+      detay.innerHTML = (i.not ? `<p>${guvenli(i.not)}</p>` : "")
+        + `<small>Açan: ${guvenli(oyuncuAd(i.acan) || "?")} · ${tarihYazi(i.acilis)} · ${eforBul(i.efor).kisa} · ${eforBul(i.efor).puan} puan</small>`;
+      satir.appendChild(detay);
+      const yapildi = document.createElement("button");
+      yapildi.textContent = "Yapıldı ✓";
+      yapildi.onclick = () => isYapildi(i);
+      satir.appendChild(yapildi);
+      if (i.odaId != null && !odaIcinde) {
+        const git = document.createElement("button");
+        git.className = "gri";
+        git.textContent = "Odaya git";
+        git.onclick = () => {
+          acikOdaId = i.odaId;
+          seciliId = null;
+          panelDuzen = null;
+          duzenle = false;
+          odaListeModu = false;
+          acikIsId = null;
+          ciz();
+          window.scrollTo(0, 0);
+        };
+        satir.appendChild(git);
+      }
+    }
+    kap.appendChild(satir);
+  });
+}
+
+// Görev listesini çizer. odaIcinde = true: bir odanın listesi (plana dönüş düğmesi çıkar)
+function gorevSatirListesiCiz(kap, liste, bosYazi, odaIcinde) {
+  if (liste.length === 0) {
+    const p = document.createElement("p");
+    p.textContent = bosYazi;
+    kap.appendChild(p);
+    return;
+  }
+  liste.forEach(g => {
+    const t = g.t;
+    const acik = acikGorevId === t.id;
+    const satir = document.createElement("div");
+    satir.className = "gorev-satir";
+    satir.style.background = renk(oran(t));
+    const ust = document.createElement("div");
+    ust.className = "gorev-ust";
+    ust.innerHTML = `<div class="sol"><b>${guvenli(t.ad)}</b><small class="baglam">${guvenli(g.baglam)}</small></div><small>${kalanYazi(t)}</small>`;
+    ust.onclick = () => { acikGorevId = acik ? null : t.id; ciz(); };
+    satir.appendChild(ust);
+    if (acik) {
+      const ef = eforBul(t.efor);
+      const yapan = t.sonYapan ? " · Son yapan: " + guvenli(oyuncuAd(t.sonYapan)) : "";
+      const detay = document.createElement("small");
+      detay.className = "detay";
+      detay.innerHTML = `${t.gun} günde bir · ${ef.kisa} · ${ef.puan} puan${yapan}`;
+      satir.appendChild(detay);
+      const yaptim = document.createElement("button");
+      yaptim.textContent = "Yaptım";
+      yaptim.onclick = () => gorevYapildi(t, g.puanBaglam);
+      satir.appendChild(yaptim);
+      if (g.odaId != null && (!odaIcinde || g.esyaId)) {
+        const git = document.createElement("button");
+        git.className = "gri";
+        git.textContent = odaIcinde ? "Planda göster" : "Odaya git";
+        git.onclick = () => {
+          acikOdaId = g.odaId;
+          seciliId = g.esyaId;
+          panelDuzen = null;
+          duzenle = false;
+          odaListeModu = false;
+          acikGorevId = null;
+          ciz();
+          window.scrollTo(0, 0);
+        };
+        satir.appendChild(git);
+      }
+    }
+    kap.appendChild(satir);
+  });
+}
+
+// ---------- Kapı ve pencereler ----------
+// oda.acikliklar[] = { id, tur: "kapi"|"pencere", duvar: "ust"|"alt"|"sol"|"sag", konum (cm, duvar boyunca ortası), genislik (cm) }
+const DUVARLAR = [["ust", "Üst duvar"], ["alt", "Alt duvar"], ["sol", "Sol duvar"], ["sag", "Sağ duvar"]];
+// Açıklık türleri. Yeni tür (ör. sürgülü kapı, balkon kapısı) eklemek için buraya bir satır eklemek yeter:
+// ad, ikon, renk (planda duvar çizgisinin rengi), genislik (cm, varsayılan), duvar (eklenince başlangıç duvarı)
+const ACIK_TURLERI = {
+  kapi: { ad: "Kapı", ikon: "🚪", renk: "#b86b2b", genislik: 90, duvar: "alt" },
+  pencere: { ad: "Pencere", ikon: "🪟", renk: "#6cc3ee", genislik: 120, duvar: "ust" }
+};
+function acikTuru(tur) { return ACIK_TURLERI[tur] || ACIK_TURLERI.kapi; }
+const ACIK_ADIM = 10; // konum ve genişlik düğmelerinin adımı (cm)
+const ACIK_MIN = 40;  // en az genişlik (cm)
+
+function duvarUzunluk(a, olcu) {
+  return ((a.duvar === "ust" || a.duvar === "alt") ? olcu.en : olcu.boy) * 100;
+}
+
+// Genişlik ve konumu duvarın içinde tut
+function acikSinirla(a, olcu) {
+  const uz = duvarUzunluk(a, olcu);
+  a.genislik = sinirla(a.genislik, Math.min(ACIK_MIN, uz), uz);
+  a.konum = sinirla(a.konum, a.genislik / 2, uz - a.genislik / 2);
+}
+
+// Kapı/pencereyi plana çizer: duvar boyunca renkli çizgi. Dokununca seçilir, sürükleyince taşınır
+// (en yakın duvara yapışır, böylece başka duvara da geçirilebilir).
+const ACIK_CIZGI = 7;    // çizginin kalınlığı (px)
+const ACIK_TUTMA = 16;   // dokunma alanı (px)
+const ACIK_TUTMA_SECILI = 28;
+
+// Tutma alanının ve çizginin duvardaki yerini ayarlar (sürüklerken de bu çağrılır)
+function acikKonumla(tut, a, olcu) {
+  const gw = a.genislik / olcu.en;   // genişlik (planın yüzdesi, yatay)
+  const gh = a.genislik / olcu.boy;  // genişlik (planın yüzdesi, dikey)
+  const yatay = a.duvar === "ust" || a.duvar === "alt";
+  const kenar = a.konum / (yatay ? olcu.en : olcu.boy) - (yatay ? gw : gh) / 2; // başlangıç (yüzde)
+  const kalin = tut.classList.contains("secili") ? ACIK_TUTMA_SECILI : ACIK_TUTMA;
+  const serit = tut.firstChild;
+  ["left", "right", "top", "bottom", "width", "height"].forEach(k => { tut.style[k] = ""; serit.style[k] = ""; });
+  if (yatay) {
+    tut.style.left = kenar + "%"; tut.style.width = gw + "%"; tut.style.height = kalin + "px";
+    tut.style[a.duvar === "ust" ? "top" : "bottom"] = "0";
+    serit.style.left = "0"; serit.style.width = "100%"; serit.style.height = ACIK_CIZGI + "px";
+    serit.style[a.duvar === "ust" ? "top" : "bottom"] = "0";
+  } else {
+    tut.style.top = kenar + "%"; tut.style.height = gh + "%"; tut.style.width = kalin + "px";
+    tut.style[a.duvar === "sol" ? "left" : "right"] = "0";
+    serit.style.top = "0"; serit.style.height = "100%"; serit.style.width = ACIK_CIZGI + "px";
+    serit.style[a.duvar === "sol" ? "left" : "right"] = "0";
+  }
+}
+
+function acikCiz(plan, a, olcu) {
+  const tur = acikTuru(a.tur);
+  const secili = acikAcikId === a.id;
+  const tut = document.createElement("div");
+  tut.className = "acik-tut" + (secili ? " secili" : "");
+  tut.title = tur.ad;
+  const serit = document.createElement("div");
+  serit.className = "acik-serit";
+  serit.style.background = tur.renk;
+  tut.appendChild(serit);
+  acikKonumla(tut, a, olcu);
+
+  let basladi = null, tasindi = false;
+  tut.onpointerdown = e => {
+    e.preventDefault();
+    e.stopPropagation();
+    tut.setPointerCapture(e.pointerId);
+    basladi = { x: e.clientX, y: e.clientY };
+    tasindi = false;
+    surukluyor = true;
+  };
+  tut.onpointermove = e => {
+    if (!basladi) return;
+    if (!tasindi && Math.hypot(e.clientX - basladi.x, e.clientY - basladi.y) < 5) return; // küçük titreme sürükleme sayılmaz
+    tasindi = true;
+    // Parmağın plandaki yeri (cm): en yakın duvarı ve duvar boyunca konumu bul
+    const r = plan.getBoundingClientRect();
+    const px = (e.clientX - r.left - plan.clientLeft) / plan.clientWidth * olcu.en * 100;
+    const py = (e.clientY - r.top - plan.clientTop) / plan.clientHeight * olcu.boy * 100;
+    const mesafe = { sol: px, sag: olcu.en * 100 - px, ust: py, alt: olcu.boy * 100 - py };
+    a.duvar = Object.keys(mesafe).reduce((en, k) => mesafe[k] < mesafe[en] ? k : en, "ust");
+    a.konum = (a.duvar === "ust" || a.duvar === "alt") ? px : py;
+    acikSinirla(a, olcu);
+    tut.classList.add("secili");
+    acikKonumla(tut, a, olcu);
+  };
+  tut.onpointerup = () => {
+    if (!basladi) return;
+    basladi = null;
+    surukluyor = false;
+    if (tasindi) {
+      acikAcikId = a.id;
+      acikBolum.acikliklar = true; // ayar satırı da açılsın
+      kaydetVeCiz();
+    } else {
+      // Sadece dokunuldu: seç / seçimi kaldır, ayar satırını aç
+      acikAcikId = secili ? null : a.id;
+      if (acikAcikId) acikBolum.acikliklar = true;
+      ciz();
+    }
+  };
+  tut.onpointercancel = () => { basladi = null; surukluyor = false; };
+  plan.appendChild(tut);
+}
+
+// Oda ekranındaki "Kapı ve pencereler" paneli
+function acikPaneliCiz(kap, oda, olcu) {
+  const liste = oda.acikliklar || [];
+  if (liste.length === 0) {
+    const p = document.createElement("p");
+    p.textContent = "Kapı ya da pencere yok. Aşağıdan ekle, sonra plandaki çizgiyi sürükleyerek yerine koy.";
+    kap.appendChild(p);
+  } else {
+    const ipucu = document.createElement("small");
+    ipucu.textContent = "Plandaki çizgiye dokunup sürükleyerek taşıyabilirsin (başka duvara da geçer). Hassas ayar için − + düğmeleri.";
+    kap.appendChild(ipucu);
+  }
+  liste.forEach(a => {
+    const bilgi = acikTuru(a.tur);
+    const duvarAd = (DUVARLAR.find(d => d[0] === a.duvar) || DUVARLAR[0])[1];
+    const acik = acikAcikId === a.id;
+    const satir = document.createElement("div");
+    satir.className = "is-satir acik-satir";
+    const ust = document.createElement("div");
+    ust.className = "is-ust";
+    ust.innerHTML = `<b>${bilgi.ikon} ${bilgi.ad}</b><small>${duvarAd} · ${Math.round(a.genislik)} cm</small>`;
+    ust.onclick = () => { acikAcikId = acik ? null : a.id; ciz(); };
+    satir.appendChild(ust);
+    if (acik) {
+      const yatay = a.duvar === "ust" || a.duvar === "alt";
+      // Tür (kapı / pencere): yanlış eklendiyse silmeden değiştirilebilsin
+      const turSec = document.createElement("select");
+      turSec.className = "gorunum-sec";
+      turSec.innerHTML = Object.keys(ACIK_TURLERI).map(k => `<option value="${k}">${ACIK_TURLERI[k].ad}</option>`).join("");
+      turSec.value = a.tur;
+      turSec.onchange = () => { a.tur = turSec.value; kaydetVeCiz(); };
+      satir.appendChild(turSec);
+
+      const duvarSec = document.createElement("select");
+      duvarSec.className = "gorunum-sec";
+      duvarSec.innerHTML = DUVARLAR.map(d => `<option value="${d[0]}">${d[1]}</option>`).join("");
+      duvarSec.value = a.duvar;
+      duvarSec.onchange = () => { a.duvar = duvarSec.value; acikSinirla(a, olcu); kaydetVeCiz(); };
+      satir.appendChild(duvarSec);
+
+      // Konum ve genişlik: − + düğmeleri
+      const satirOlustur = (etiket, fark, alan) => {
+        const sat = document.createElement("div");
+        sat.className = "boyut-sat";
+        const et = document.createElement("span");
+        et.textContent = etiket;
+        sat.appendChild(et);
+        [["−", -ACIK_ADIM], ["+", ACIK_ADIM]].forEach(([isaret, f]) => {
+          const b = document.createElement("button");
+          b.className = "sekil-btn boyut-btn";
+          b.textContent = isaret;
+          b.onclick = () => { a[alan] += f; acikSinirla(a, olcu); kaydetVeCiz(); };
+          sat.appendChild(b);
+        });
+        return sat;
+      };
+      const kutu = document.createElement("div");
+      kutu.className = "boyut-kutu";
+      kutu.appendChild(satirOlustur(`${yatay ? "Soldan" : "Üstten"} ${Math.round(a.konum)} cm`, ACIK_ADIM, "konum"));
+      kutu.appendChild(satirOlustur(`Genişlik ${Math.round(a.genislik)} cm`, ACIK_ADIM, "genislik"));
+      satir.appendChild(kutu);
+
+      const sil = document.createElement("button");
+      sil.className = "gri";
+      sil.textContent = "Sil";
+      sil.onclick = () => {
+        if (sil.dataset.emin) {
+          oda.acikliklar = oda.acikliklar.filter(x => x.id !== a.id);
+          acikAcikId = null;
+          kaydetVeCiz();
+        } else {
+          sil.dataset.emin = "1";
+          sil.textContent = "Emin misin?";
+        }
+      };
+      satir.appendChild(sil);
+    }
+    kap.appendChild(satir);
+  });
+
+  const ekleSatir = document.createElement("div");
+  ekleSatir.className = "acik-ekle";
+  Object.keys(ACIK_TURLERI).forEach(tur => {
+    const v = ACIK_TURLERI[tur];
+    const b = document.createElement("button");
+    b.className = "ekle-btn";
+    b.textContent = `+ ${v.ad} ekle`;
+    b.onclick = () => {
+      if (!Array.isArray(oda.acikliklar)) oda.acikliklar = [];
+      const a = { id: yeniId(), tur, duvar: v.duvar, genislik: v.genislik, konum: 0 };
+      a.konum = duvarUzunluk(a, olcu) / 2;
+      acikSinirla(a, olcu);
+      oda.acikliklar.push(a);
+      acikAcikId = a.id;
+      kaydetVeCiz();
+    };
+    ekleSatir.appendChild(b);
+  });
+  kap.appendChild(ekleSatir);
+}
+
 // ---------- Oda içi (plan ekranı) ----------
 function odaCiz(ana) {
   const oda = veri.odalar.find(o => o.id === acikOdaId);
@@ -388,18 +878,52 @@ function odaCiz(ana) {
   const geri = document.createElement("button");
   geri.className = "geri";
   geri.textContent = "← Eve dön";
-  geri.onclick = () => { acikOdaId = null; ciz(); };
+  geri.onclick = () => { acikOdaId = null; odaListeModu = false; ciz(); };
   const mod = document.createElement("button");
   mod.className = "geri" + (duzenle ? " aktif" : "");
   mod.textContent = duzenle ? "✓ Bitti" : "✏️ Yerleştir";
   mod.onclick = () => { duzenle = !duzenle; panelDuzen = null; ciz(); };
+  // Plan <-> görev listesi geçişi (liste: bu odadaki tüm görevler, acilden başlayarak)
+  const listeBtn = document.createElement("button");
+  listeBtn.className = "geri" + (odaListeModu ? " aktif" : "");
+  listeBtn.textContent = odaListeModu ? "🗺 Plan" : "📋 Liste";
+  listeBtn.onclick = () => { odaListeModu = !odaListeModu; duzenle = false; panelDuzen = null; ciz(); };
+  // Sahne <-> Plan geçişi (sadece piksel görünümde)
+  const sahneAcik = pikselMod && sahneModu && !duzenle && !odaListeModu;
+  const sahneBtn = document.createElement("button");
+  sahneBtn.className = "geri";
+  sahneBtn.textContent = sahneModu ? "🗺 Plan" : "🎬 Sahne";
+  sahneBtn.onclick = () => {
+    sahneModu = !sahneModu;
+    try { localStorage.setItem("ev-harita-sahne", sahneModu ? "1" : "0"); } catch (e) { /* sadece bu oturumda geçerli */ }
+    ciz();
+  };
   ust.appendChild(geri);
-  ust.appendChild(mod);
+  ust.appendChild(listeBtn);
+  if (pikselMod && !odaListeModu) ust.appendChild(sahneBtn);
+  if (!odaListeModu) {
+    // Sahnedeyken "Yerleştir": plana geçip düzenlemeyi aç
+    mod.onclick = () => {
+      if (pikselMod && sahneModu && !duzenle) { sahneModu = false; duzenle = true; } else { duzenle = !duzenle; }
+      panelDuzen = null;
+      ciz();
+    };
+    ust.appendChild(mod);
+  }
   ana.appendChild(ust);
 
   const baslik = document.createElement("h2");
   baslik.textContent = oda.ad;
   ana.appendChild(baslik);
+
+  // Liste görünümü: planın yerine bu odanın görevleri, en acilden başlayarak
+  if (odaListeModu) {
+    const listePanel = document.createElement("div");
+    listePanel.className = "panel";
+    listeIcerigiCiz(listePanel, oda.id, true);
+    ana.appendChild(listePanel);
+    return;
+  }
 
   // Oda ölçüsü (metre): plan bu orana göre dikdörtgen çizilir
   const olcu = odaOlcu(oda);
@@ -435,6 +959,15 @@ function odaCiz(ana) {
   const plan = document.createElement("div");
   plan.className = "plan" + (duzenle ? " duzenleniyor" : "");
   plan.style.aspectRatio = `${olcu.en} / ${olcu.boy}`;
+  if (pikselMod) {
+    // Zemin dokusu: desenin 1 pikseli = 5 cm olacak şekilde ölçeklenir (genişliğin yüzdesi olarak)
+    const zemin = zeminDesen(zeminTuru(oda));
+    plan.classList.add("piksel-plan");
+    plan.style.backgroundImage = `url(${zemin.url})`;
+    plan.style.backgroundSize = `${zemin.t / (olcu.en * 100 / PIKSEL_CM) * 100}% auto`;
+    plan.style.backgroundPosition = "0 0";
+  }
+  (oda.acikliklar || []).forEach(a => acikCiz(plan, a, olcu)); // kapı ve pencereler eşyaların altında
   oda.esyalar.forEach(g => {
     const sirali = acilSirali(g);
     const enAcil = sirali[0];
@@ -444,9 +977,18 @@ function odaCiz(ana) {
     parca.style.top = g.y + "%";
     parca.style.width = g.w + "%";
     parca.style.height = g.h + "%";
-    parca.style.background = enAcil ? renk(oran(enAcil)) : GORUNSUZ;
-    parca.innerHTML = envanterSvg(g.tur, g.don) + `<b>${guvenli(g.esya)}</b><small>${enAcil ? kalanYazi(enAcil) : ""}</small>`
-      + (sirali.length > 1 ? noktaHtml(sirali.map(t => renk(oran(t))), "mini") : "");
+    if (pikselMod) {
+      // Piksel görünüm: sadece çizim (adı yazmaya gerek yok, ne olduğu belli) + sağ kenarda görev rengi noktaları.
+      // Her görev için bir nokta (en acil üstte, en fazla 3); renk yeşilden kırmızıya akar.
+      parca.classList.add("piksel");
+      const noktalar = sirali.slice(0, 3).map(t => `<i style="background:${renk(oran(t))}"></i>`).join("");
+      parca.innerHTML = `<img class="piksel-resim" alt="${guvenli(g.esya)}" src="${pikselSprite(g.tur, g.w * olcu.en, g.h * olcu.boy, g.don || 0)}">`
+        + (noktalar ? `<div class="gorev-noktalar">${noktalar}</div>` : "");
+    } else {
+      parca.style.background = enAcil ? renk(oran(enAcil)) : GORUNSUZ;
+      parca.innerHTML = envanterSvg(g.tur, g.don) + `<b>${guvenli(g.esya)}</b><small>${enAcil ? kalanYazi(enAcil) : ""}</small>`
+        + (sirali.length > 1 ? noktaHtml(sirali.map(t => renk(oran(t))), "mini") : "");
+    }
 
     if (!duzenle) {
       parca.onclick = () => {
@@ -507,7 +1049,8 @@ function odaCiz(ana) {
     }
     plan.appendChild(parca);
   });
-  ana.appendChild(plan);
+  // Sahne görünümü açıksa plan yerine sahne gösterilir (atlas yüklenmediyse plana döner)
+  ana.appendChild(sahneAcik ? (sahneCiz(oda, olcu) || plan) : plan);
 
   // Alt bilgi paneli
   const panel = document.createElement("div");
@@ -630,6 +1173,15 @@ function odaCiz(ana) {
   }
   ana.appendChild(panel);
 
+  // Kapı ve pencereler
+  const acikSayi = (oda.acikliklar || []).length;
+  if (bolum(ana, "acikliklar", "Kapı ve pencereler", acikSayi, "#6c8ebf")) {
+    const acikPanel = document.createElement("div");
+    acikPanel.className = "panel";
+    acikPaneliCiz(acikPanel, oda, olcu);
+    ana.appendChild(acikPanel);
+  }
+
   // Oda geneli görevler (planda kutu yok: ör. ortalığın tozunu al)
   if (!duzenle) {
     if (bolum(ana, "oda", "Oda geneli görevler", oda.genel.length, listeRenk(oda.genel))) {
@@ -637,6 +1189,16 @@ function odaCiz(ana) {
       genelPanel.className = "panel";
       gorevListesi(genelPanel, oda, "genel", "oda", "Bu odanın geneline ait görev yok (ör. Ortalığın tozunu al).");
       ana.appendChild(genelPanel);
+    }
+  }
+
+  // Bu odadaki tek seferlik işler (iş panosunun bu odaya ait kısmı)
+  if (!duzenle) {
+    if (bolum(ana, "odaIs", "Bu odadaki işler", acikIsler(oda.id).length, IS_RENGI)) {
+      const isPanel = document.createElement("div");
+      isPanel.className = "panel";
+      isPanosuCiz(isPanel, oda.id, "oda");
+      ana.appendChild(isPanel);
     }
   }
 
@@ -649,6 +1211,7 @@ function odaCiz(ana) {
       <input id="adInput" placeholder="Eşya (ör. Kütüphane)" required>
       <input id="gorevInput" placeholder="İlk görev (boş bırakırsan sadece eşya olur)">
       <label><input id="gunInput" type="number" min="1" value="7"> günde bir (görev yazdıysan)</label>
+      <label class="emek-etiket">İlk görevin emeği <select id="eforInput">${eforSecenekHtml()}</select></label>
       <button type="submit">Ekle</button>`;
     // Envanter: hazır eşya seçimi (tekrar basınca seçim kalkar)
     let seciliTur = null;
@@ -695,7 +1258,7 @@ function odaCiz(ana) {
       const yeni = {
         id: yeniId(),
         esya: document.getElementById("adInput").value,
-        gorevler: gorevAd ? [{ id: yeniId(), ad: gorevAd, gun, sonYapilan: Date.now() }] : []
+        gorevler: gorevAd ? [{ id: yeniId(), ad: gorevAd, gun, efor: document.getElementById("eforInput").value, sonYapilan: Date.now() }] : []
       };
       const it = envanterBul(seciliTur);
       if (it) {
@@ -800,16 +1363,15 @@ function gorevListesi(kap, sahip, alan, yer, bosYazi) {
     const yapan = t.sonYapan ? " · Son yapan: " + guvenli(oyuncuAd(t.sonYapan)) : "";
     const detay = document.createElement("small");
     detay.className = "detay";
-    detay.innerHTML = `${t.gun} günde bir${yapan}`;
+    const ef = eforBul(t.efor);
+    detay.innerHTML = `${t.gun} günde bir · ${ef.kisa} · ${ef.puan} puan${yapan}`;
     satir.appendChild(detay);
 
     const yaptim = document.createElement("button");
     yaptim.textContent = "Yaptım";
     yaptim.onclick = () => {
-      t.sonYapilan = Date.now();
-      t.sonYapan = Veri.ben();
-      acikGorevId = null;
-      kaydetVeCiz();
+      const baglam = yer === "esya" ? sahip.esya : yer === "oda" ? sahip.ad : "Ev";
+      gorevYapildi(t, baglam); // puan (süre dolma oranına göre) + sayaç sıfırlama
     };
     const duzenleBtn = document.createElement("button");
     duzenleBtn.className = "gri";
@@ -850,19 +1412,23 @@ function gorevFormu(sahip, alan, t, yer) {
   f.className = "duzen-form";
   f.innerHTML = `<input name="ad" required placeholder="Görev (ör. Tozunu al)">
     <label><input name="gun" type="number" min="1" required> günde bir</label>
+    <label class="emek-etiket">Emek <select name="efor">${eforSecenekHtml()}</select></label>
     <div><button type="submit">Kaydet</button> <button type="button" class="vazgec">Vazgeç</button></div>`;
   f.elements.ad.value = t ? t.ad : "";
   f.elements.gun.value = t ? t.gun : 7;
+  f.elements.efor.value = eforBul(t && t.efor).id;
   f.onsubmit = ev => {
     ev.preventDefault();
     const ad = f.elements.ad.value.trim();
     const gun = Number(f.elements.gun.value);
+    const efor = f.elements.efor.value;
     if (!ad || !(gun > 0)) return;
     if (t) {
       t.ad = ad;
       t.gun = gun; // sayaç sıfırlanmaz, son yapılan tarih korunur
+      t.efor = efor;
     } else {
-      sahip[alan].push({ id: yeniId(), ad, gun, sonYapilan: Date.now() });
+      sahip[alan].push({ id: yeniId(), ad, gun, efor, sonYapilan: Date.now() });
     }
     panelDuzen = null;
     acikGorevId = null;
@@ -872,31 +1438,604 @@ function gorevFormu(sahip, alan, t, yer) {
   return f;
 }
 
+// ---------- Puan ve ortak ev seviyesi ----------
+// Puanın ölçütü emek/zaman: görevin "emek" seviyesi (çok kısa ~5 dk ... uzun 1 saat+).
+// Seviye ortaktır (iki kişinin puanı toplanır); haftalık pay sadece bilgi içindir.
+const EFORLAR = [
+  { id: "cok-kisa", ad: "Çok kısa (~5 dk) · 1 puan", kisa: "Çok kısa", puan: 1 },
+  { id: "kisa", ad: "Kısa (~15 dk) · 3 puan", kisa: "Kısa", puan: 3 },
+  { id: "orta", ad: "Orta (~30 dk) · 6 puan", kisa: "Orta", puan: 6 },
+  { id: "uzun", ad: "Uzun (1 saat ve üstü) · 12 puan", kisa: "Uzun", puan: 12 }
+];
+const PUAN_ALT_ORAN = 0.2;  // süre dolmadan yapılırsa en az bu oranda puan (art arda basarak puan toplanmasın)
+const SEVIYE_ILK = 50;      // 1. seviyeden 2.'ye gereken puan
+const SEVIYE_ARTIS = 25;    // her seviyede gereken puan bu kadar artar
+const MAX_KAYIT = 500;     // puan günlüğünde tutulan son kayıt sayısı (eskiler toplama eklenir)
+const SEVIYE_ADLARI = ["Dağınık Ev", "Toparlanan Ev", "Derli Toplu Ev", "Pırıl Pırıl Ev", "Ev Ustası", "Temizlik Efsanesi"];
+
+function eforBul(id) {
+  return EFORLAR.find(e => e.id === id) || EFORLAR[1]; // emek yazılmamışsa "Kısa"
+}
+
+function eforSecenekHtml() {
+  return EFORLAR.map(e => `<option value="${e.id}">${e.ad}</option>`).join("");
+}
+
+function puanDeposu() {
+  if (!veri.puan || !Array.isArray(veri.puan.kayitlar)) veri.puan = { arsiv: 0, kayitlar: [] };
+  return veri.puan;
+}
+
+function toplamPuan() {
+  const d = puanDeposu();
+  return (d.arsiv || 0) + d.kayitlar.reduce((s, k) => s + k.p, 0);
+}
+
+// Toplam puandan seviye, bir sonraki seviyeye ilerleme ve gereken puan
+function seviyeBilgi(toplam) {
+  let seviye = 1, kalan = toplam, gerek = SEVIYE_ILK;
+  while (kalan >= gerek) {
+    kalan -= gerek;
+    seviye++;
+    gerek = SEVIYE_ILK + SEVIYE_ARTIS * (seviye - 1);
+  }
+  return { seviye, ilerleme: kalan, gerek, ad: SEVIYE_ADLARI[Math.min(seviye - 1, SEVIYE_ADLARI.length - 1)] };
+}
+
+// Puan ekle. baz = emek puanı, faktor = 0..1 (süre dolma oranı). Ekrana kısa bir bildirim çıkar.
+function puanVer(kim, baz, faktor, ad, ref) {
+  const d = puanDeposu();
+  const once = seviyeBilgi(toplamPuan()).seviye;
+  const p = Math.max(1, Math.round(baz * faktor));
+  d.kayitlar.push({ id: yeniId(), kim, p, ts: Date.now(), ad, ref });
+  while (d.kayitlar.length > MAX_KAYIT) d.arsiv = (d.arsiv || 0) + d.kayitlar.shift().p;
+  const sonra = seviyeBilgi(toplamPuan());
+  if (sonra.seviye > once) bildirimGoster(`🎉 Seviye atladınız! Seviye ${sonra.seviye}: ${sonra.ad}`, `+${p} puan`);
+  else bildirimGoster(`+${p} puan`);
+}
+
+// Bir işin puanını geri al (iş "geri açılınca")
+function puanGeriAl(ref) {
+  const d = puanDeposu();
+  for (let i = d.kayitlar.length - 1; i >= 0; i--) {
+    if (d.kayitlar[i].ref === ref) { d.kayitlar.splice(i, 1); return; }
+  }
+}
+
+// Ekranın altında 3 saniyelik küçük bildirim
+function bildirimGoster(yazi, alt) {
+  document.querySelectorAll(".toast").forEach(t => t.remove());
+  const t = document.createElement("div");
+  t.className = "toast";
+  t.textContent = alt ? `${yazi} (${alt})` : yazi;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 3200);
+}
+
+// Ev ekranının üstündeki ortak seviye kartı. Dokununca haftalık pay ve son yapılanlar açılır.
+function puanKartiCiz(ana) {
+  const toplam = toplamPuan();
+  const b = seviyeBilgi(toplam);
+  const acik = !!acikBolum.puan;
+  const kart = document.createElement("div");
+  kart.className = "puan-kart";
+  kart.setAttribute("role", "button");
+  // Kompakt tek satır: ⭐ Sv 3 [ilerleme çubuğu] 12/100. Ayrıntı dokununca açılır.
+  kart.innerHTML = `<div class="puan-ust"><b>⭐ Sv ${b.seviye}</b>
+    <div class="ilerleme"><i style="width:${Math.round(b.ilerleme / b.gerek * 100)}%"></i></div>
+    <small>${b.ilerleme}/${b.gerek}</small></div>`;
+  kart.onclick = () => { acikBolum.puan = !acik; ciz(); };
+
+  if (acik) {
+    // Bu haftanın payı (pazartesiden itibaren)
+    const d = new Date();
+    const haftaBasi = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7)).getTime();
+    const hafta = {};
+    OYUNCULAR.forEach(o => { hafta[o.id] = 0; });
+    puanDeposu().kayitlar.filter(k => k.ts >= haftaBasi && k.kim in hafta).forEach(k => { hafta[k.kim] += k.p; });
+    const haftaToplam = OYUNCULAR.reduce((s, o) => s + hafta[o.id], 0);
+
+    const detay = document.createElement("div");
+    detay.className = "puan-detay";
+    let html = `<p><b>${guvenli(b.ad)}</b> · Seviye ${b.seviye}</p>
+      <p>Toplam <b>${toplam}</b> puan · bir sonraki seviyeye <b>${b.gerek - b.ilerleme}</b> puan kaldı</p><p class="alt-baslik">Bu hafta</p>`;
+    if (haftaToplam === 0) {
+      html += `<p class="sade">Bu hafta henüz puan yok.</p>`;
+    } else {
+      html += `<div class="pay-cubuk">${OYUNCULAR.map(o => `<span style="width:${hafta[o.id] / haftaToplam * 100}%;background:${KIME_RENK[o.id]}"></span>`).join("")}</div>
+        <p class="pay-yazi">${OYUNCULAR.map(o => `<span style="color:${KIME_RENK[o.id]}">${guvenli(o.ad)}: ${hafta[o.id]} puan (%${Math.round(hafta[o.id] / haftaToplam * 100)})</span>`).join(" · ")}</p>`;
+    }
+    html += `<p class="sade">Ne zaman ne yapıldığı aşağıdaki "Geçmiş" bölümünde.</p>`;
+    detay.innerHTML = html;
+    kart.appendChild(detay);
+  }
+  ana.appendChild(kart);
+}
+
+// ---------- Geçmiş (hangi gün neler yapıldı) ----------
+// Kaynak: puan günlüğü (her "Yaptım" / "Yapıldı"). Ayrıca geçmişe elle kayıt eklenebilir (puan vermez).
+let gecmisGun = 7; // ekranda gösterilen gün sayısı ("Daha eski" ile artar)
+
+// Yerel takvim günü anahtarı: 2026-11-29
+function gunAnahtar(ms) {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function gunEtiket(anahtar) {
+  const bugun = gunAnahtar(Date.now());
+  const dun = gunAnahtar(Date.now() - GUN_MS);
+  if (anahtar === bugun) return "Bugün";
+  if (anahtar === dun) return "Dün";
+  const [y, a, g] = anahtar.split("-").map(Number);
+  return new Date(y, a - 1, g).toLocaleDateString("tr-TR", { day: "numeric", month: "long", weekday: "long" });
+}
+
+function gecmisCiz(ana) {
+  const kayitlar = [...puanDeposu().kayitlar].sort((a, b) => b.ts - a.ts);
+  const bugunSayi = kayitlar.filter(k => gunAnahtar(k.ts) === gunAnahtar(Date.now())).length;
+  if (!bolum(ana, "gecmis", "Geçmiş", bugunSayi, "#2e9e3e")) return;
+
+  const kap = document.createElement("div");
+  kap.className = "panel gecmis";
+
+  // Günlere göre grupla (yeniden eskiye)
+  const gunler = [];
+  kayitlar.forEach(k => {
+    const a = gunAnahtar(k.ts);
+    let g = gunler.find(x => x.anahtar === a);
+    if (!g) { g = { anahtar: a, liste: [] }; gunler.push(g); }
+    g.liste.push(k);
+  });
+
+  if (gunler.length === 0) {
+    const p = document.createElement("p");
+    p.textContent = "Henüz kayıt yok. Bir görevde \"Yaptım\" deyince burada gün gün görünür.";
+    kap.appendChild(p);
+  }
+  gunler.slice(0, gecmisGun).forEach(g => {
+    const toplam = g.liste.reduce((s, k) => s + k.p, 0);
+    const blok = document.createElement("div");
+    blok.className = "gun-blok";
+    blok.innerHTML = `<div class="gun-baslik"><b>${guvenli(gunEtiket(g.anahtar))}</b><small>${g.liste.length} iş${toplam > 0 ? " · " + toplam + " puan" : ""}</small></div>`
+      + g.liste.map(k => {
+        const saat = new Date(k.ts).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+        return `<div class="gun-satir"><span class="nokta" style="background:${KIME_RENK[k.kim] || "#888"}"></span>`
+          + `<span class="gun-ad">${guvenli(k.ad)}</span>`
+          + `<small>${guvenli(oyuncuAd(k.kim) || "?")} · ${k.elle ? "kayıt" : saat}${k.p > 0 ? " · +" + k.p : ""}</small></div>`;
+      }).join("");
+    kap.appendChild(blok);
+  });
+  if (gunler.length > gecmisGun) {
+    const daha = document.createElement("button");
+    daha.className = "hafif biten-btn";
+    daha.textContent = "Daha eski günler";
+    daha.onclick = () => { gecmisGun += 7; ciz(); };
+    kap.appendChild(daha);
+  }
+
+  // Geçmişe elle kayıt: uygulamadan önce ya da basmayı unuttuğun işler. Puan vermez.
+  if (panelDuzen && panelDuzen.tur === "gecmisEkle") {
+    const f = document.createElement("form");
+    f.className = "duzen-form";
+    f.innerHTML = `<input name="ad" required placeholder="Ne yapıldı? (ör. Banyo temizliği)">
+      <label class="emek-etiket">Tarih <input name="tarih" type="date" required></label>
+      <label class="emek-etiket">Kim yaptı
+        <select name="kim">${OYUNCULAR.map(o => `<option value="${o.id}">${guvenli(o.ad)}</option>`).join("")}</select>
+      </label>
+      <small>Geçmişe eklenen kayıt puan vermez, sadece listede görünür.</small>
+      <div><button type="submit">Kaydet</button> <button type="button" class="vazgec">Vazgeç</button></div>`;
+    f.elements.tarih.value = gunAnahtar(Date.now() - GUN_MS);
+    f.elements.tarih.max = gunAnahtar(Date.now());
+    f.elements.kim.value = Veri.ben();
+    f.onsubmit = ev => {
+      ev.preventDefault();
+      const ad = f.elements.ad.value.trim();
+      const [y, a, g] = f.elements.tarih.value.split("-").map(Number);
+      if (!ad || !y) return;
+      puanDeposu().kayitlar.push({ id: yeniId(), kim: f.elements.kim.value, p: 0, ts: new Date(y, a - 1, g, 12, 0).getTime(), ad, elle: true });
+      panelDuzen = null;
+      kaydetVeCiz();
+    };
+    f.querySelector(".vazgec").onclick = () => { panelDuzen = null; ciz(); };
+    kap.appendChild(f);
+  } else {
+    const ekle = document.createElement("button");
+    ekle.className = "ekle-btn";
+    ekle.textContent = "+ Geçmişe iş ekle";
+    ekle.onclick = () => { panelDuzen = { tur: "gecmisEkle" }; ciz(); };
+    kap.appendChild(ekle);
+  }
+  ana.appendChild(kap);
+}
+
+// ---------- İş panosu (tek seferlik işler) ----------
+const IS_RENGI = "#e08a1e"; // iş sayısı rozetinin rengi
+const KIME_RENK = { emre: "#1a73e8", irem: "#d6336c", ikisi: "#7b4bd6" };
+
+// Açık işler (odaId verilirse sadece o odanınkiler). Önce bana/ikimize ait olanlar, sonra eskiden yeniye.
+function acikIsler(odaId) {
+  const ben = Veri.ben();
+  const benim = i => (i.kime === ben || i.kime === "ikisi") ? 0 : 1;
+  return veri.isler
+    .filter(i => i.durum === "acik" && (odaId === null || i.odaId === odaId))
+    .sort((a, b) => benim(a) - benim(b) || a.acilis - b.acilis);
+}
+
+function kimeYazi(k) {
+  return k === "ikisi" ? "İkimiz" : oyuncuAd(k);
+}
+
+function tarihYazi(ms) {
+  return new Date(ms).toLocaleDateString("tr-TR", { day: "numeric", month: "short" });
+}
+
+function odaAdiBul(odaId) {
+  const o = veri.odalar.find(x => x.id === odaId);
+  return o ? o.ad : "";
+}
+
+// İş panosunu çizer. odaId = null: tüm işler (ev ekranı), değilse sadece o odanın işleri. yer = "ev" | "oda"
+function isPanosuCiz(kap, odaId, yer) {
+  const liste = acikIsler(odaId);
+  const formAcik = panelDuzen && panelDuzen.tur === "is" && panelDuzen.yer === yer;
+
+  if (liste.length === 0 && !formAcik) {
+    const p = document.createElement("p");
+    p.textContent = odaId === null
+      ? "Açık iş yok. Tek seferlik bir iş ya da hatırlatma ekleyebilirsin (ör. Mutfak borusu akıtıyor)."
+      : "Bu odada açık iş yok.";
+    kap.appendChild(p);
+  }
+
+  liste.forEach(i => {
+    if (formAcik && panelDuzen.id === i.id) { kap.appendChild(isFormu(i, odaId, yer)); return; }
+    const acik = acikIsId === i.id;
+    const satir = document.createElement("div");
+    satir.className = "is-satir";
+    satir.style.borderLeftColor = KIME_RENK[i.kime] || "#888";
+    const ust = document.createElement("div");
+    ust.className = "is-ust";
+    ust.innerHTML = `<b>${guvenli(i.baslik)}</b><span class="is-kime" style="background:${KIME_RENK[i.kime] || "#888"}">${guvenli(kimeYazi(i.kime))}</span>`;
+    ust.onclick = () => { acikIsId = acik ? null : i.id; ciz(); };
+    satir.appendChild(ust);
+    if (acik) {
+      const oda = i.odaId != null ? odaAdiBul(i.odaId) : "";
+      const detay = document.createElement("div");
+      detay.className = "is-detay";
+      detay.innerHTML = (i.not ? `<p>${guvenli(i.not)}</p>` : "")
+        + `<small>Açan: ${guvenli(oyuncuAd(i.acan) || "?")} · ${tarihYazi(i.acilis)}${oda ? " · Oda: " + guvenli(oda) : ""}</small>`;
+      satir.appendChild(detay);
+
+      const yapildi = document.createElement("button");
+      yapildi.textContent = "Yapıldı ✓";
+      yapildi.onclick = () => isYapildi(i);
+      const duzenleBtn = document.createElement("button");
+      duzenleBtn.className = "gri";
+      duzenleBtn.textContent = "Düzenle";
+      duzenleBtn.onclick = () => { panelDuzen = { tur: "is", yer, id: i.id }; ciz(); };
+      const sil = document.createElement("button");
+      sil.className = "gri";
+      sil.textContent = "Sil";
+      sil.onclick = () => {
+        if (sil.dataset.emin) {
+          veri.isler = veri.isler.filter(x => x.id !== i.id);
+          acikIsId = null;
+          kaydetVeCiz();
+        } else {
+          sil.dataset.emin = "1";
+          sil.textContent = "Emin misin?";
+        }
+      };
+      satir.appendChild(yapildi);
+      satir.appendChild(duzenleBtn);
+      satir.appendChild(sil);
+    }
+    kap.appendChild(satir);
+  });
+
+  if (formAcik && panelDuzen.id == null) {
+    kap.appendChild(isFormu(null, odaId, yer));
+  } else if (!formAcik) {
+    const ekle = document.createElement("button");
+    ekle.className = "ekle-btn";
+    ekle.textContent = "+ Yeni iş ekle";
+    ekle.onclick = () => { panelDuzen = { tur: "is", yer, id: null }; ciz(); };
+    kap.appendChild(ekle);
+  }
+
+  // Biten işler (sadece ev ekranında): katlanır, geri açılabilir
+  if (odaId === null) {
+    const biten = veri.isler.filter(i => i.durum === "bitti").sort((a, b) => b.bitis - a.bitis);
+    if (biten.length > 0) {
+      const ac = !!acikBolum.bitenIsler;
+      const b = document.createElement("button");
+      b.className = "hafif biten-btn";
+      b.textContent = `Biten işler (${biten.length}) ${ac ? "▲" : "▼"}`;
+      b.onclick = () => { acikBolum.bitenIsler = !ac; ciz(); };
+      kap.appendChild(b);
+      if (ac) {
+        biten.forEach(i => {
+          const satir = document.createElement("div");
+          satir.className = "is-satir biten";
+          satir.innerHTML = `<div class="is-ust"><b>✓ ${guvenli(i.baslik)}</b><small>${guvenli(oyuncuAd(i.bitiren) || "")} · ${tarihYazi(i.bitis)}</small></div>`;
+          const geri = document.createElement("button");
+          geri.className = "gri";
+          geri.textContent = "Geri aç";
+          geri.onclick = () => {
+            puanGeriAl(i.id); // geri açılan işin puanı geri alınır (tekrar tekrar basarak puan toplanmasın)
+            i.durum = "acik";
+            kaydetVeCiz();
+          };
+          const sil = document.createElement("button");
+          sil.className = "gri";
+          sil.textContent = "Sil";
+          sil.onclick = () => {
+            if (sil.dataset.emin) { veri.isler = veri.isler.filter(x => x.id !== i.id); kaydetVeCiz(); }
+            else { sil.dataset.emin = "1"; sil.textContent = "Emin misin?"; }
+          };
+          satir.appendChild(geri);
+          satir.appendChild(sil);
+          kap.appendChild(satir);
+        });
+      }
+    }
+  }
+}
+
+// Yeni iş / iş düzenleme formu (i = null ise yeni iş). odaVarsayilan: oda ekranındaysak o oda hazır seçili gelir.
+function isFormu(i, odaVarsayilan, yer) {
+  const f = document.createElement("form");
+  f.className = "duzen-form is-form";
+  const odaSecenek = veri.odalar.map(o => `<option value="${o.id}">${guvenli(o.ad)}</option>`).join("");
+  f.innerHTML = `<input name="baslik" required placeholder="İş (ör. Mutfak borusu akıtıyor)">
+    <textarea name="not" rows="2" placeholder="Not (isteğe bağlı)"></textarea>
+    <label>Emek
+      <select name="efor">${eforSecenekHtml()}</select>
+    </label>
+    <label>Kime
+      <select name="kime">
+        <option value="ikisi">İkimiz</option>
+        ${OYUNCULAR.map(o => `<option value="${o.id}">${guvenli(o.ad)}</option>`).join("")}
+      </select>
+    </label>
+    <label>Oda
+      <select name="oda"><option value="">(oda yok)</option>${odaSecenek}</select>
+    </label>
+    <div><button type="submit">Kaydet</button> <button type="button" class="vazgec">Vazgeç</button></div>`;
+  f.elements.baslik.value = i ? i.baslik : "";
+  f.elements.not.value = i ? (i.not || "") : "";
+  f.elements.kime.value = i ? i.kime : "ikisi";
+  f.elements.efor.value = eforBul(i && i.efor).id;
+  const odaDeger = i ? i.odaId : odaVarsayilan;
+  f.elements.oda.value = odaDeger != null ? String(odaDeger) : "";
+  f.onsubmit = ev => {
+    ev.preventDefault();
+    const baslik = f.elements.baslik.value.trim();
+    if (!baslik) return;
+    const oda = veri.odalar.find(o => String(o.id) === f.elements.oda.value);
+    const alanlar = { baslik, not: f.elements.not.value.trim(), kime: f.elements.kime.value, efor: f.elements.efor.value, odaId: oda ? oda.id : null };
+    if (i) {
+      Object.assign(i, alanlar);
+    } else {
+      veri.isler.push({ id: yeniId(), acan: Veri.ben(), durum: "acik", acilis: Date.now(), ...alanlar });
+    }
+    panelDuzen = null;
+    acikIsId = null;
+    kaydetVeCiz();
+  };
+  f.querySelector(".vazgec").onclick = () => { panelDuzen = null; ciz(); };
+  return f;
+}
+
 // Sürüklerken veya yazı yazarken ekranı bozma
 function ekranMesgul() {
-  return surukluyor || (document.activeElement && document.activeElement.tagName === "INPUT");
+  const a = document.activeElement;
+  return surukluyor || (a && ["INPUT", "TEXTAREA", "SELECT"].includes(a.tagName));
 }
 
 // Eşinden güncelleme geldi
 function uzakGeldi(yeni) {
   if (ekranMesgul()) { bekleyenUzak = yeni; return; }
-  veri = yeni;
+  veriyiDegistir(yeni);
   ciz();
 }
 
+// ---------- Görünüm ayarı ----------
+function gorunumAyariCiz(ana) {
+  if (!bolum(ana, "gorunum", "Görünüm", null)) return;
+  const kap = document.createElement("div");
+  kap.className = "panel";
+  const bilgi = document.createElement("small");
+  bilgi.textContent = "Piksel görünümde eşyalar ve zemin küçük piksel çizimlerle gösterilir. Klasik görünümde düz renkli kutular vardır. Bu seçim sadece bu telefonda geçerlidir.";
+  kap.appendChild(bilgi);
+  const seg = document.createElement("div");
+  seg.className = "gorunum-seg";
+  [[true, "🎮 Piksel"], [false, "🖼 Klasik"]].forEach(([deger, yazi]) => {
+    const b = document.createElement("button");
+    b.className = pikselMod === deger ? "aktif" : "";
+    b.textContent = yazi;
+    b.onclick = () => {
+      pikselMod = deger;
+      try { localStorage.setItem("ev-harita-piksel", deger ? "1" : "0"); } catch (e) { /* sadece bu oturumda geçerli */ }
+      ciz();
+    };
+    seg.appendChild(b);
+  });
+  kap.appendChild(seg);
+  const atif = document.createElement("small");
+  atif.textContent = "Sahne görünümündeki çizimlerin bir kısmı \"Pixel Lands - Interiors\" (trislin) demosundan alınmıştır; mutfak, banyo gibi diğer eşyalar bu uygulama için çizilmiştir.";
+  kap.appendChild(atif);
+  ana.appendChild(kap);
+}
+
+// ---------- Yedek ----------
+// Her gün ilk açılışta otomatik yedek (bu telefonda, son MAX_YEDEK adet). İstenirse elle yedek ve dosya olarak indirme/yükleme.
+// Geri yükleme normal bir değişiklik gibi kaydedilir: ↶ ile geri alınabilir, eşin telefonuna da yansır.
+const YEDEK_ANAHTAR = "ev-harita-yedekler";
+const MAX_YEDEK = 10;
+let yedekAdayi = null; // dosyadan seçilen ama henüz yüklenmemiş yedek: { ad, json }
+
+function yedekleriOku() {
+  try {
+    const liste = JSON.parse(localStorage.getItem(YEDEK_ANAHTAR) || "[]");
+    return Array.isArray(liste) ? liste : [];
+  } catch (e) { return []; }
+}
+
+// Yer yetmezse en eski yedekleri atarak yazmaya çalışır
+function yedekleriYaz(liste) {
+  while (liste.length > 0) {
+    try { localStorage.setItem(YEDEK_ANAHTAR, JSON.stringify(liste)); return true; }
+    catch (e) { liste.shift(); }
+  }
+  return false;
+}
+
+function yedekAl(elle) {
+  try {
+    const liste = yedekleriOku();
+    liste.push({ gun: gunAnahtar(Date.now()), ts: Date.now(), elle: !!elle, json: JSON.stringify(veri) });
+    while (liste.length > MAX_YEDEK) liste.shift();
+    return yedekleriYaz(liste);
+  } catch (e) { return false; }
+}
+
+function bugunYedegi() {
+  const gun = gunAnahtar(Date.now());
+  if (yedekleriOku().some(y => y.gun === gun && !y.elle)) return;
+  yedekAl(false);
+}
+
+function yedekOzet(json) {
+  try {
+    const v = JSON.parse(json);
+    return `${v.odalar.length} oda · ${v.odalar.reduce((s, o) => s + o.esyalar.length, 0)} eşya`;
+  } catch (e) { return "okunamadı"; }
+}
+
+function yedegiYukle(json) {
+  let yeni;
+  try { yeni = gocYap(JSON.parse(json)); } catch (e) { yeni = null; }
+  if (!yeni || !Array.isArray(yeni.odalar)) { bildirimGoster("Yedek okunamadı"); return; }
+  veri = yeni;
+  acikOdaId = null; seciliId = null; panelDuzen = null; duzenle = false;
+  yedekAdayi = null;
+  kaydetVeCiz(); // normal değişiklik: ↶ ile geri alınabilir
+  bildirimGoster("Yedek yüklendi");
+}
+
+function yedekCiz(ana) {
+  if (!bolum(ana, "yedek", "Yedek", null)) return;
+  const kap = document.createElement("div");
+  kap.className = "panel yedek";
+  const bilgi = document.createElement("small");
+  bilgi.textContent = `Her gün ilk açılışta otomatik yedek alınır (son ${MAX_YEDEK} yedek, bu telefonda). Geri yüklersen eşinin telefonunda da o hâle döner; ↶ ile geri alabilirsin.`;
+  kap.appendChild(bilgi);
+
+  // İki dokunuşla onay: ilk dokunuşta soru, ikincide işlem
+  const onayliBtn = (yazi, sor, islem, sinif) => {
+    const b = document.createElement("button");
+    b.className = sinif || "gri";
+    b.textContent = yazi;
+    b.onclick = () => {
+      if (b.dataset.emin) { islem(); } else { b.dataset.emin = "1"; b.textContent = sor; }
+    };
+    return b;
+  };
+
+  const liste = yedekleriOku().sort((a, b) => b.ts - a.ts);
+  if (liste.length === 0) {
+    const p = document.createElement("p");
+    p.textContent = "Henüz yedek yok.";
+    kap.appendChild(p);
+  }
+  liste.forEach(y => {
+    const saat = new Date(y.ts).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+    const satir = document.createElement("div");
+    satir.className = "is-satir";
+    satir.innerHTML = `<div class="is-ust"><b>${guvenli(gunEtiket(y.gun))} ${saat}${y.elle ? " (elle)" : ""}</b><small>${yedekOzet(y.json)}</small></div>`;
+    satir.appendChild(onayliBtn("Geri yükle", "Emin misin? Eşinin telefonunda da değişir", () => yedegiYukle(y.json)));
+    kap.appendChild(satir);
+  });
+
+  const butonlar = document.createElement("div");
+  butonlar.className = "yedek-butonlar";
+  const simdi = document.createElement("button");
+  simdi.textContent = "Şimdi yedek al";
+  simdi.onclick = () => { bildirimGoster(yedekAl(true) ? "Yedek alındı" : "Yedek alınamadı"); ciz(); };
+  const indir = document.createElement("button");
+  indir.textContent = "Dosya olarak indir";
+  indir.onclick = () => {
+    const blob = new Blob([JSON.stringify(veri)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `ev-yedek-${gunAnahtar(Date.now())}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  };
+  const dosya = document.createElement("input");
+  dosya.type = "file";
+  dosya.accept = ".json,application/json";
+  dosya.hidden = true;
+  dosya.onchange = () => {
+    const f = dosya.files[0];
+    if (!f) return;
+    const okuyucu = new FileReader();
+    okuyucu.onload = () => {
+      try {
+        const v = JSON.parse(okuyucu.result);
+        if (!v || !Array.isArray(v.odalar)) throw new Error("ev yedeği değil");
+        yedekAdayi = { ad: f.name, json: okuyucu.result };
+      } catch (e) {
+        yedekAdayi = null;
+        bildirimGoster("Bu dosya bir ev yedeği gibi görünmüyor");
+      }
+      ciz();
+    };
+    okuyucu.readAsText(f);
+  };
+  const yukle = document.createElement("button");
+  yukle.textContent = "Dosyadan yükle";
+  yukle.onclick = () => dosya.click();
+  butonlar.appendChild(simdi);
+  butonlar.appendChild(indir);
+  butonlar.appendChild(yukle);
+  butonlar.appendChild(dosya);
+  kap.appendChild(butonlar);
+
+  if (yedekAdayi) {
+    const kutu = document.createElement("div");
+    kutu.className = "is-satir";
+    kutu.innerHTML = `<div class="is-ust"><b>${guvenli(yedekAdayi.ad)}</b><small>${yedekOzet(yedekAdayi.json)}</small></div>`;
+    kutu.appendChild(onayliBtn("Bu dosyayı yükle", "Emin misin? Mevcut veri değişir", () => yedegiYukle(yedekAdayi.json)));
+    const vazgec = document.createElement("button");
+    vazgec.className = "gri";
+    vazgec.textContent = "Vazgeç";
+    vazgec.onclick = () => { yedekAdayi = null; ciz(); };
+    kutu.appendChild(vazgec);
+    kap.appendChild(kutu);
+  }
+  ana.appendChild(kap);
+}
+
 Veri.baslat(uzakGeldi, durumGuncelle);
+bugunYedegi();
 ciz();
 
 setInterval(() => {
   if (ekranMesgul()) return;
-  if (bekleyenUzak) { veri = bekleyenUzak; bekleyenUzak = null; }
+  if (bekleyenUzak) { veriyiDegistir(bekleyenUzak); bekleyenUzak = null; }
   ciz();
 }, 60 * 1000);
 
 // Bekleyen güncelleme varsa meşguliyet bitince hemen uygula
 setInterval(() => {
   if (bekleyenUzak && !ekranMesgul()) {
-    veri = bekleyenUzak;
+    veriyiDegistir(bekleyenUzak);
     bekleyenUzak = null;
     ciz();
   }
