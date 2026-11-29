@@ -23,7 +23,21 @@
   <script>
     // Telefona kaydetme (çevrimdışı çalışma). Bilgisayarda dosyaya çift tıklayınca çalışmaz, sorun değil.
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-      navigator.serviceWorker.register("sw.js").catch(() => {});
+      const eskiKontrol = navigator.serviceWorker.controller;
+      navigator.serviceWorker.register("sw.js").then(reg => {
+        reg.update();
+        // Uygulamaya her dönüldüğünde yeni sürüm var mı diye bak
+        document.addEventListener("visibilitychange", () => {
+          if (!document.hidden) reg.update();
+        });
+      }).catch(() => {});
+      // Yeni sürüm devreye girince sayfayı bir kez yenile
+      let yenilendi = false;
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (!eskiKontrol || yenilendi) return;
+        yenilendi = true;
+        location.reload();
+      });
     }
   </script>
 </body>
