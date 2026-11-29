@@ -123,15 +123,15 @@ function ozetCiz(ana) {
   veri.odalar.forEach(oda => {
     const kutu = document.createElement("button");
     kutu.className = "oda-kutu";
-    const gorevliler = oda.gorevler.filter(gorevVar);
+    // En acilden en rahata doğru sıralı; her görev için ayrı bir renk şeridi çizilir
+    const gorevliler = oda.gorevler.filter(gorevVar).sort((a, b) => oranHesapla(b) - oranHesapla(a));
     if (gorevliler.length === 0) {
-      kutu.style.background = "#9aa0a6";
       const not = oda.gorevler.length ? `${oda.gorevler.length} eşya, görev yok` : "Eşya yok";
-      kutu.innerHTML = `<b>${guvenli(oda.ad)}</b><small>${not}</small>`;
+      kutu.innerHTML = `<b>${guvenli(oda.ad)}</b><div class="seritler bos"><i></i></div><small>${not}</small>`;
     } else {
-      const enAcil = gorevliler.reduce((a, b) => oranHesapla(b) > oranHesapla(a) ? b : a);
-      kutu.style.background = renk(oranHesapla(enAcil));
-      kutu.innerHTML = `<b>${guvenli(oda.ad)}</b><small>${guvenli(enAcil.esya)}: ${kalanYazi(enAcil)}</small>`;
+      const enAcil = gorevliler[0];
+      const seritler = gorevliler.map(g => `<i style="background:${renk(oranHesapla(g))}"></i>`).join("");
+      kutu.innerHTML = `<b>${guvenli(oda.ad)}</b><div class="seritler">${seritler}</div><small>${guvenli(enAcil.esya)}: ${kalanYazi(enAcil)}</small>`;
     }
     kutu.onclick = () => { acikOdaId = oda.id; seciliId = null; duzenleGorevId = null; duzenle = false; ciz(); };
     izgara.appendChild(kutu);
