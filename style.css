@@ -63,6 +63,25 @@ h2 { font-size: 17px; }
 .puan-detay .sade { color: #333; }
 .pay-cubuk { display: flex; height: 12px; border-radius: 6px; overflow: hidden; margin: 6px 0; background: #e5e5e5; }
 .pay-cubuk span { display: block; height: 100%; }
+/* Haftalık özet ve istatistik */
+.istatistik { font-size: 14px; }
+.istatistik p { margin: 4px 0; }
+.istatistik .alt-baslik { margin-top: 12px; font-weight: 600; color: #555; }
+.istatistik .sade { color: #555; font-size: 13px; }
+.istatistik .gun-satir { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.istatistik .gun-satir .nokta { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.istatistik .gun-satir .gun-ad { flex: 1; }
+.istatistik .gun-satir small { margin: 0; color: #666; white-space: nowrap; }
+.ist-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ist-nav > div { text-align: center; }
+.ist-nav small { color: #666; }
+.ist-nav button { width: 44px; height: 38px; font-size: 16px; }
+.ist-nav button:disabled { opacity: .3; }
+.ist-gunler { display: flex; align-items: flex-end; gap: 6px; margin-top: 6px; }
+.ist-gunler > div { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 1px; }
+.ist-gunler small { margin: 0; color: #666; font-size: 11px; line-height: 1.2; }
+.ist-cubuk { display: block; width: 70%; background: #b9a3ea; border-radius: 3px 3px 0 0; min-height: 0; }
+.ist-cubuk.secili { background: #7b4bd6; }
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #222; color: #fff; padding: 10px 18px; border-radius: 22px; font-size: 15px; z-index: 50; box-shadow: 0 4px 14px rgba(0,0,0,.3); max-width: 90%; text-align: center; }
 .emek-etiket { display: grid; gap: 4px; font-size: 14px; }
 .duzen-form select, .form select { padding: 8px; font-size: 15px; }
@@ -181,3 +200,89 @@ h2 { font-size: 17px; }
 .paylasim .hata:empty { display: none; }
 .form { margin-top: 20px; display: grid; gap: 8px; }
 .form input, .form button { padding: 8px; font-size: 15px; }
+
+/* ============================================================
+   TEMA: sıcak, oyun havalı (Stardew esinli). Renkleri buradan değiştir.
+   Bu bölüm en sonda durur ve yukarıdaki kuralları ezer.
+   ============================================================ */
+:root {
+  --zemin: #f3e3c3;        /* sayfa: krem/parşömen */
+  --kart: #fff8e6;         /* kartlar */
+  --panel: #ecd7ae;        /* açılan paneller */
+  --kenar: #7a5230;        /* koyu ahşap çerçeve */
+  --kenar-acik: #c9a468;   /* ince çizgiler */
+  --yazi: #3a2716;
+  --yazi-soluk: #7a6247;
+  --vurgu: #2f9e44;        /* ana düğme/seçili: canlı yeşil */
+  --vurgu-koyu: #1f6f30;
+  --altin: #f5b82e;
+  --golge: 0 3px 0 var(--kenar);
+}
+body { background-color: var(--zemin); color: var(--yazi);
+  background-image: radial-gradient(rgba(122,82,48,.10) 1.2px, transparent 1.4px); background-size: 14px 14px; }
+h1 { margin: 4px 0 12px; padding: 10px 14px; text-align: center; font-size: 21px; letter-spacing: .3px; color: #fff3d6;
+  background: linear-gradient(#9a6a3e, #7a5230); border: 3px solid #4d3019; border-radius: 12px;
+  box-shadow: 0 4px 0 #4d3019, inset 0 2px 0 rgba(255,255,255,.22); text-shadow: 0 2px 0 rgba(0,0,0,.35); }
+h2 { color: var(--yazi); }
+
+/* Kartlar: krem zemin + kalın ahşap çerçeve + alt gölge (basılabilir his) */
+.oda-kutu, .puan-kart, .bolum-btn, .paylasim, .kimlik-sec, .geri, .gorunum-seg button, .env-btn, .is-satir {
+  background: var(--kart); border: 2px solid var(--kenar); box-shadow: var(--golge); color: var(--yazi);
+}
+.oda-kutu { border-radius: 14px; }
+.oda-kutu small, .puan-ust small { color: var(--yazi-soluk); }
+.is-satir { border-left-width: 6px; box-shadow: 0 2px 0 var(--kenar); }
+.oda-kutu, .bolum-btn, .puan-kart, .geri, .gorunum-seg button, .env-btn { transition: transform .08s, box-shadow .08s; }
+.oda-kutu:active, .bolum-btn:active, .puan-kart:active, .geri:active, .gorunum-seg button:active, .env-btn:active {
+  transform: translateY(2px); box-shadow: 0 1px 0 var(--kenar);
+}
+.bolum-btn { border-radius: 12px; }
+.bolum-btn.acik { border-bottom-left-radius: 0; border-bottom-right-radius: 0; box-shadow: none; }
+.bolum-btn.ekle { background: transparent; border: 2px dashed var(--kenar-acik); box-shadow: none; color: var(--yazi-soluk); }
+.bolum-btn .ok { color: var(--kenar); }
+.bolum-btn .rozet { border: 2px solid rgba(0,0,0,.22); font-weight: 700; }
+
+/* Açılan paneller */
+.panel { background: var(--panel); border: 2px solid var(--kenar); border-radius: 12px; }
+.bolum-btn.acik + .panel { border-top: 0; border-radius: 0 0 12px 12px; margin-top: 0; box-shadow: var(--golge); }
+.panel .duzen-form, .gecmis .gun-baslik { border-color: var(--kenar-acik); }
+.panel .duzen-form { background: var(--kart); border: 2px solid var(--kenar-acik); }
+.panel .hafif, .panel .sekil-btn, .yedek .yedek-butonlar button { background: var(--kart); border: 2px solid var(--kenar-acik); color: var(--yazi); font-weight: 600; }
+.panel .ekle-btn { background: var(--kart); border: 2px dashed var(--kenar-acik); color: var(--yazi-soluk); }
+.panel .liste-baslik, .puan-detay .alt-baslik, .istatistik .alt-baslik { color: var(--kenar); }
+.gecmis .gun-baslik { border-bottom: 2px solid var(--kenar-acik); }
+
+/* Düğmeler: kalın, basınca çöken */
+.panel button, .form button, .paylasim button, .kimlik-sec button { font-weight: 700; box-shadow: 0 3px 0 rgba(0,0,0,.28); transition: transform .08s, box-shadow .08s; }
+.panel button:active, .form button:active, .paylasim button:active, .kimlik-sec button:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0,0,0,.28); }
+.panel button:disabled { box-shadow: none; }
+.panel .is-satir button:not(.gri), .form button[type=submit], .duzen-form button[type=submit] { background: var(--vurgu); color: #fff; border: 2px solid var(--vurgu-koyu); }
+.kimlik-sec { border-radius: 14px; }
+.kimlik-sec button { background: var(--vurgu); border: 2px solid var(--vurgu-koyu); border-radius: 12px; }
+.kimlik button { color: var(--vurgu-koyu); font-weight: 700; }
+.kimlik { color: var(--yazi-soluk); }
+.kimlik .gecmis-dugme button { background: var(--kart); border: 2px solid var(--kenar); border-radius: 10px; box-shadow: 0 2px 0 var(--kenar); color: var(--yazi); }
+
+/* Seçili (aktif) düğmeler: mavi yerine canlı yeşil */
+.geri.aktif, .gorunum-seg button.aktif, .panel .sekil-btn.aktif { background: var(--vurgu); color: #fff; border-color: var(--vurgu-koyu); box-shadow: 0 3px 0 var(--vurgu-koyu); }
+.env-btn.aktif { background: #dff3df; border-color: var(--vurgu); box-shadow: 0 3px 0 var(--vurgu); }
+.env-btn svg { stroke: var(--kenar); }
+.plan.duzenleniyor { border-color: var(--vurgu); }
+
+/* Seviye çubuğu */
+.puan-kart { border-radius: 14px; padding: 8px 12px; }
+.ilerleme, .pay-cubuk { background: #e3cfa5; border: 2px solid var(--kenar); box-sizing: border-box; }
+.ilerleme { height: 14px; border-radius: 8px; }
+.ilerleme i { background: linear-gradient(#ffd45e, var(--altin)); border-radius: 0; box-shadow: inset 0 -2px 0 rgba(0,0,0,.15); }
+.pay-cubuk { height: 16px; border-radius: 8px; }
+.ist-cubuk { background: #e9b96a; border: 2px solid var(--kenar); border-bottom: 0; box-sizing: border-box; }
+.ist-cubuk.secili { background: var(--altin); }
+
+/* Plan (kuş bakışı) çerçevesi ve girdiler */
+.plan { border: 5px solid var(--kenar); border-radius: 10px; }
+input, select, textarea { border: 2px solid var(--kenar-acik); border-radius: 8px; background: #fffdf4; color: var(--yazi); font-family: inherit; }
+input:focus, select:focus, textarea:focus { outline: 3px solid rgba(47,158,68,.35); border-color: var(--vurgu); }
+.paylasim .kod { background: #f1e2bf; }
+
+/* Bildirim (toast) */
+.toast { background: linear-gradient(#9a6a3e, #7a5230); color: #fff3d6; border: 2px solid #4d3019; border-radius: 14px; font-weight: 700; box-shadow: 0 4px 0 #4d3019; }
