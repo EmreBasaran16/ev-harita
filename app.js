@@ -50,10 +50,16 @@ function acilSirali(esya) {
   return [...esya.gorevler].sort((a, b) => oran(b) - oran(a));
 }
 
-// Görev başına bir renkli şerit
-function seritHtml(gorevler, ekSinif) {
-  const parcalar = gorevler.map(t => `<i style="background:${renk(oran(t))}"></i>`).join("");
-  return `<div class="seritler ${ekSinif || ""}">${parcalar}</div>`;
+// Renk listesinden küçük yuvarlak noktalar (sığmazsa alt satıra geçer)
+function noktaHtml(renkler, ekSinif) {
+  const parcalar = renkler.map(r => `<i style="background:${r}"></i>`).join("");
+  return `<div class="noktalar ${ekSinif || ""}">${parcalar}</div>`;
+}
+
+// Eşyanın tek rengi: en acil görevinin rengi (görevi yoksa gri)
+function esyaRenk(esya) {
+  const en = acilSirali(esya)[0];
+  return en ? renk(oran(en)) : GORUNSUZ;
 }
 
 function sinirla(n, alt, ust) {
@@ -129,18 +135,23 @@ function ozetCiz(ana) {
     const kutu = document.createElement("button");
     kutu.className = "oda-kutu";
 
-    // Odadaki bütün eşyaların bütün görevleri, en acilden başlayarak
-    const hepsi = [];
-    oda.esyalar.forEach(e => e.gorevler.forEach(t => hepsi.push({ e, t })));
-    hepsi.sort((a, b) => oran(b.t) - oran(a.t));
+    // Her eşya için bir nokta (en acil görevinin rengi); acil olanlar başta, görevsizler (gri) sonda
+    const gorevliEsyalar = oda.esyalar.filter(e => e.gorevler.length > 0)
+      .sort((a, b) => oran(acilSirali(b)[0]) - oran(acilSirali(a)[0]));
+    const gorevsizEsyalar = oda.esyalar.filter(e => e.gorevler.length === 0);
+    const noktalar = noktaHtml([...gorevliEsyalar, ...gorevsizEsyalar].map(esyaRenk));
 
-    if (hepsi.length === 0) {
-      const not = oda.esyalar.length ? `${oda.esyalar.length} eşya, görev yok` : "Eşya yok";
-      kutu.innerHTML = `<b>${guvenli(oda.ad)}</b><div class="seritler bos"><i></i></div><small>${not}</small>`;
+    let not;
+    if (oda.esyalar.length === 0) {
+      not = "Eşya yok";
+    } else if (gorevliEsyalar.length === 0) {
+      not = `${oda.esyalar.length} eşya, görev yok`;
     } else {
-      const en = hepsi[0];
-      kutu.innerHTML = `<b>${guvenli(oda.ad)}</b>${seritHtml(hepsi.map(x => x.t))}<small>${guvenli(en.e.esya)} · ${guvenli(en.t.ad)}: ${kalanYazi(en.t)}</small>`;
+      const e = gorevliEsyalar[0];
+      const t = acilSirali(e)[0];
+      not = `${guvenli(e.esya)} · ${guvenli(t.ad)}: ${kalanYazi(t)}`;
     }
+    kutu.innerHTML = `<b>${guvenli(oda.ad)}</b>${noktalar}<small>${not}</small>`;
     kutu.onclick = () => { acikOdaId = oda.id; seciliId = null; panelDuzen = null; duzenle = false; ciz(); };
     izgara.appendChild(kutu);
   });
@@ -301,7 +312,7 @@ function odaCiz(ana) {
     parca.style.height = g.h + "%";
     parca.style.background = enAcil ? renk(oran(enAcil)) : GORUNSUZ;
     parca.innerHTML = `<b>${guvenli(g.esya)}</b><small>${enAcil ? kalanYazi(enAcil) : ""}</small>`
-      + (sirali.length > 1 ? seritHtml(sirali, "mini") : "");
+      + (sirali.length > 1 ? noktaHtml(sirali.map(t => renk(oran(t))), "mini") : "");
 
     if (!duzenle) {
       parca.onclick = () => {
