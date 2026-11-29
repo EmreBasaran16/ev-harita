@@ -1,6 +1,6 @@
 // Service worker: uygulama dosyalarını telefona kaydeder, internet yokken de açılır.
 // Dosyaları güncellediğinde SURUM numarasını artır ki telefonlar yeni sürümü alsın.
-const SURUM = "v5";
+const SURUM = "v6";
 const DOSYALAR = [
   "./",
   "index.html",
@@ -14,7 +14,12 @@ const DOSYALAR = [
 ];
 
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(SURUM).then(c => c.addAll(DOSYALAR)));
+  // cache: "reload" = tarayıcının 10 dakikalık önbelleğini atla, her dosyayı sunucudan taze al
+  e.waitUntil(
+    caches.open(SURUM).then(c =>
+      Promise.all(DOSYALAR.map(d => c.add(new Request(d, { cache: "reload" }))))
+    )
+  );
   self.skipWaiting();
 });
 
@@ -32,8 +37,10 @@ self.addEventListener("fetch", e => {
   // Firestore'un canlı bağlantısına (googleapis) karışma.
   const adres = new URL(e.request.url);
   if (adres.origin !== self.location.origin && adres.hostname !== "www.gstatic.com") return;
+  // no-cache = her seferinde sunucuya "değişti mi?" diye sor (değişmediyse hızlıca aynısı gelir)
+  const taze = adres.origin === self.location.origin ? new Request(e.request, { cache: "no-cache" }) : e.request;
   e.respondWith(
-    fetch(e.request)
+    fetch(taze)
       .then(yanit => {
         const kopya = yanit.clone();
         caches.open(SURUM).then(c => c.put(e.request, kopya));
