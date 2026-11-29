@@ -42,7 +42,7 @@ function ilkVeri() {
     { id: 2, esya: "Lavabo", gorevler: [{ id: "2-g", ad: "Temizle", gun: 3, sonYapilan: simdi - 2 * GUN_MS }] },
     { id: 3, esya: "Duş", gorevler: [{ id: "3-g", ad: "Fayans fırçala", gun: 14, sonYapilan: simdi - 13 * GUN_MS }] }
   ];
-  return { odalar };
+  return gocYap({ odalar });
 }
 
 // Eski biçimi (bir eşya = bir görev) yeni biçime çevirir. Zaten yeniyse dokunmaz.
@@ -60,7 +60,11 @@ function gocYap(v) {
       });
     }
     delete oda.gorevler;
+    // Oda geneli görevler (planda kutusu olmayan). Alan adı "genel": eski sürümler bu alana dokunmaz.
+    if (!Array.isArray(oda.genel)) oda.genel = [];
   });
+  // Tüm ev görevleri
+  if (!Array.isArray(v.evGenel)) v.evGenel = [];
   return v;
 }
 
