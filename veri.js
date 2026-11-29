@@ -17,6 +17,13 @@ const FIREBASE_AYAR = {
   appId: "1:464174565841:web:45d0cb36cb301893d2f8f0"
 };
 
+// Evdeki iki oyuncu. Hangi telefonda kim olduğu o telefonda saklanır (eşitlenmez).
+const OYUNCULAR = [
+  { id: "emre", ad: "Emre" },
+  { id: "irem", ad: "İrem" }
+];
+const BEN_ANAHTARI = "ev-harita-ben";
+
 const ILK_ODALAR = [
   "Yatak odası", "Küçük iş odası", "Mutfak", "Salon",
   "Banyo", "Tuvalet", "Yatak odası balkonu", "Mutfak balkonu"
@@ -123,6 +130,18 @@ const Veri = {
 
   evKodu() {
     return localStorage.getItem(KOD_ANAHTARI);
+  },
+
+  // Bu telefonu kim kullanıyor? (null = henüz seçilmedi)
+  ben() {
+    const id = localStorage.getItem(BEN_ANAHTARI);
+    return OYUNCULAR.some(o => o.id === id) ? id : null;
+  },
+  benSec(id) {
+    localStorage.setItem(BEN_ANAHTARI, id);
+  },
+  benSil() {
+    localStorage.removeItem(BEN_ANAHTARI);
   },
 
   durumu() {

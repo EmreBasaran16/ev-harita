@@ -77,8 +77,42 @@ function kaydetVeCiz() {
 function ciz() {
   const ana = document.getElementById("ana");
   ana.innerHTML = "";
+  if (!Veri.ben()) { kimlikCiz(ana); return; }
+  kimlikSeridi(ana);
   if (acikOdaId === null) ozetCiz(ana);
   else odaCiz(ana);
+}
+
+// ---------- Oyuncu kimliği ----------
+function oyuncuAd(id) {
+  const o = OYUNCULAR.find(x => x.id === id);
+  return o ? o.ad : "";
+}
+
+// İlk açılışta: "Sen kimsin?"
+function kimlikCiz(ana) {
+  const kutu = document.createElement("div");
+  kutu.className = "kimlik-sec";
+  kutu.innerHTML = "<h2>Sen kimsin?</h2><p>Bu telefonu kimin kullandığını seç. Bunu sonradan değiştirebilirsin.</p>";
+  OYUNCULAR.forEach(o => {
+    const b = document.createElement("button");
+    b.textContent = o.ad;
+    b.onclick = () => { Veri.benSec(o.id); ciz(); };
+    kutu.appendChild(b);
+  });
+  ana.appendChild(kutu);
+}
+
+// Üstte küçük şerit: "Merhaba, Emre · Değiştir"
+function kimlikSeridi(ana) {
+  const serit = document.createElement("div");
+  serit.className = "kimlik";
+  serit.innerHTML = `<span>Merhaba, <b>${guvenli(oyuncuAd(Veri.ben()))}</b></span>`;
+  const degistir = document.createElement("button");
+  degistir.textContent = "Değiştir";
+  degistir.onclick = () => { Veri.benSil(); ciz(); };
+  serit.appendChild(degistir);
+  ana.appendChild(serit);
 }
 
 // ---------- Ev özeti ----------
@@ -384,12 +418,16 @@ function odaCiz(ana) {
     panel.style.background = gRenk(secili);
     panel.classList.add("renkli");
     panel.innerHTML = gorevVar(secili)
-      ? `<b>${guvenli(secili.esya)}</b><small>${guvenli(secili.gorev)} · ${secili.gun} günde bir · ${kalanYazi(secili)}</small>`
+      ? `<b>${guvenli(secili.esya)}</b><small>${guvenli(secili.gorev)} · ${secili.gun} günde bir · ${kalanYazi(secili)}${secili.sonYapan ? " · Son yapan: " + guvenli(oyuncuAd(secili.sonYapan)) : ""}</small>`
       : `<b>${guvenli(secili.esya)}</b><small>Bu eşyanın görevi yok.</small>`;
 
     const yaptim = document.createElement("button");
     yaptim.textContent = "Yaptım";
-    yaptim.onclick = () => { secili.sonYapilan = Date.now(); kaydetVeCiz(); };
+    yaptim.onclick = () => {
+      secili.sonYapilan = Date.now();
+      secili.sonYapan = Veri.ben();
+      kaydetVeCiz();
+    };
 
     const duzenleBtn = document.createElement("button");
     duzenleBtn.textContent = gorevVar(secili) ? "Düzenle" : "Görev ekle / düzenle";
