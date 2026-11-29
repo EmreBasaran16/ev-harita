@@ -104,155 +104,244 @@ function sahneZeminTuru(oda) {
 }
 
 // ---------- Kodla çizilen mobilyalar (pakette olmayanlar) ----------
-// yuk = yükseklik (cm). Çizici: ön yüz y = T..H arası, üst yüzey y = 0..T arası.
-function sahneTezgahCiz({ R, P, KUTU, W, H, T }, ust) {
-  KUTU(0, 0, W, H, PAL.ahsap, PAL.kontur);
-  R(1, 1, W - 2, Math.max(1, T - 1), ust);
-  R(1, T, W - 2, 1, "#b9b2a2");
-  const n = Math.max(1, Math.round((W - 2) / 10)), kw = Math.floor((W - 2) / n);
-  for (let i = 0; i < n; i++) {
-    const x = 1 + i * kw;
-    R(x, T + 2, kw - 1, Math.max(1, H - T - 4), PAL.ahsapA);
-    R(x, T + 2, kw - 1, 1, "#e0b377");
-    P(x + kw - 4, T + 5, PAL.sari);
+// KUTU MODELİ: her eşya bir kutudur. Üst yüzey (derinlik, T px) üstte, ön/yan yüz (yükseklik, F px) altta durur.
+// Sprite yüksekliği = ek + T + F. "ek" = üst yüzeyin üstüne taşan parça (monitör, TV, musluk...).
+// yon: "on" (ayrıntılı ön yüz) | "arka" (sade arka panel) | "yan" (sade yan panel).
+const SAHNE_BOYA = {
+  ahsap: { ust: "#cf9a5c", ustA: "#e0b377", on: "#a86f3a", onK: "#7a4a26", onA: "#c98f4f" },
+  beyaz: { ust: "#fbfdfd", ustA: "#ffffff", on: "#e8edf0", onK: "#c3cad1", onA: "#ffffff" },
+  tezgah: { ust: "#d8d2c4", ustA: "#ece8dc", on: "#a86f3a", onK: "#7a4a26", onA: "#c98f4f" },
+  koyu: { ust: "#2c2f35", ustA: "#4a4e57", on: "#5b626b", onK: "#3a3f46", onA: "#8d949c" },
+  cam: { ust: "#e3f1f8", ustA: "#ffffff", on: "#cfe6f3", onK: "#9fc3d8", onA: "#f3fafd", kontur: "#5b626b" },
+  gri: { ust: "#c9cfd6", ustA: "#e6eaee", on: "#8d949c", onK: "#5b626b", onA: "#b3bac1" },
+  kirmizi: { ust: "#e8b3ad", ustA: "#f4d4d0", on: "#c0453a", onK: "#8a2c26", onA: "#d9665c" }
+};
+
+// Ortak gövde: dış çizgi, üst yüzey + arka kenar ışığı, ön yüz, sol kenar ışığı, sağ ve alt gölge
+function sahneKutu3d(c, b) {
+  const { R, W, T, F, ek } = c;
+  const y0 = ek, H = T + F;
+  R(0, y0, W, H, b.kontur || PAL.kontur);
+  R(1, y0 + 1, W - 2, Math.max(1, T - 1), b.ust);
+  R(1, y0 + 1, W - 2, 1, b.ustA);
+  R(1, y0 + T, W - 2, Math.max(1, F - 1), b.on);
+  R(1, y0 + T, W - 2, 1, b.onK);
+  if (F > 3) {
+    R(1, y0 + T + 1, 1, F - 2, b.onA);
+    R(W - 2, y0 + T + 1, 1, F - 2, b.onK);
+    R(1, y0 + H - 2, W - 2, 1, b.onK);
   }
 }
+
+// Sade yan/arka panel: iç çerçeve çizgisi
+function sahneSadePanel(c, b) {
+  const { R, W, T, F, ek } = c;
+  if (W < 8 || F < 9) return;
+  const y = ek + T + 3, h = F - 6;
+  R(3, y, W - 6, 1, b.onK); R(3, y + h - 1, W - 6, 1, b.onK);
+  R(3, y, 1, h, b.onK); R(W - 4, y, 1, h, b.onK);
+}
+
 const SAHNE_MOBILYA = {
-  buzdolabi: { yuk: 180, ciz: ({ R, KUTU, W, H }) => {
-    KUTU(0, 0, W, H, "#e8edf0", PAL.kontur);
-    R(1, 1, W - 2, 2, "#fbfdfd");
-    const k = Math.round(H * 0.32);
-    R(1, k, W - 2, 1, PAL.gri);
-    R(W - 5, 4, 1, Math.max(3, k - 8), PAL.griK);
-    R(W - 5, k + 4, 1, Math.max(6, Math.round(H * 0.25)), PAL.griK);
-    R(1, H - 3, W - 2, 2, PAL.griA);
+  buzdolabi: { yuk: 180, ciz: (c) => {
+    const b = SAHNE_BOYA.beyaz, { R, W, T, F, ek } = c;
+    sahneKutu3d(c, b);
+    if (c.yon !== "on") return sahneSadePanel(c, b);
+    const y = ek + T, k = Math.round(F * 0.32);
+    R(1, y + k, W - 2, 1, b.onK);
+    R(W - 5, y + 4, 1, Math.max(3, k - 7), PAL.griK);
+    R(W - 5, y + k + 4, 1, Math.max(5, Math.round(F * 0.22)), PAL.griK);
+    R(2, y + F - 4, W - 4, 1, b.onK);
   } },
-  tezgah: { yuk: 90, ciz: (c) => sahneTezgahCiz(c, "#d8d2c4") },
-  evye: { yuk: 90, ciz: (c) => {
-    sahneTezgahCiz(c, "#d8d2c4");
-    const { R, W, T } = c;
-    R(Math.floor(W / 2) - 6, 2, 12, Math.max(1, T - 3), PAL.su);
-    R(Math.floor(W / 2) + 6, 1, 2, 2, PAL.griK);
+  tezgah: { yuk: 90, ciz: (c) => sahneTezgahGovde(c) },
+  evye: { yuk: 90, ek: 3, ciz: (c) => {
+    sahneTezgahGovde(c);
+    const { R, W, T, ek } = c;
+    if (T >= 5) { R(Math.floor(W / 2) - 7, ek + 2, 14, Math.max(2, T - 3), "#8ecae6"); R(Math.floor(W / 2) - 7, ek + 2, 14, 1, "#c3e6f5"); }
+    R(Math.floor(W / 2), 0, 1, 3, PAL.griK); R(Math.floor(W / 2) - 1, 0, 3, 1, PAL.griK);
   } },
-  ocak: { yuk: 90, ciz: ({ R, P, KUTU, W, H, T }) => {
-    KUTU(0, 0, W, H, PAL.griK, PAL.kontur);
-    R(1, 1, W - 2, Math.max(1, T - 1), PAL.siyah);
-    [0.27, 0.73].forEach(f => { R(Math.round(W * f) - 2, 1, 4, Math.max(1, T - 2), PAL.kirmiziK); });
-    KUTU(3, T + 4, W - 6, Math.max(3, H - T - 8), PAL.siyah, PAL.gri);
-    R(3, T + 2, W - 6, 1, PAL.griA);
-    P(4, 1, PAL.griA);
+  ocak: { yuk: 90, ciz: (c) => {
+    const b = SAHNE_BOYA.koyu, { R, P, D, W, T, F, ek } = c;
+    sahneKutu3d(c, b);
+    if (T >= 7) [0.27, 0.73].forEach(f => { D(Math.round(W * f), ek + Math.round(T / 2) + 1, 2, PAL.siyah); P(Math.round(W * f), ek + Math.round(T / 2) + 1, PAL.kirmiziK); });
+    else [0.27, 0.73].forEach(f => R(Math.round(W * f) - 2, ek + 1, 4, 1, PAL.kirmiziK));
+    if (c.yon !== "on") return sahneSadePanel(c, b);
+    const y = ek + T;
+    R(3, y + 3, W - 6, Math.max(2, F - 7), PAL.siyah);
+    R(4, y + 4, W - 8, 1, "#3a3f46");
+    R(3, y + 2, W - 6, 1, PAL.griA);
   } },
-  "camasir-makinesi": { yuk: 85, ciz: ({ R, D, KUTU, W, H, T }) => {
-    KUTU(0, 0, W, H, "#e8edf0", PAL.kontur);
-    R(1, 1, W - 2, Math.max(1, T - 1), PAL.griA);
-    R(3, T + 1, 2, 1, PAL.mavi); R(6, T + 1, 2, 1, PAL.kirmizi);
-    const r = Math.max(3, Math.floor(Math.min(W - 6, H - T - 4) / 2));
-    D(W / 2, T + 3 + r, r, PAL.gri);
-    D(W / 2, T + 3 + r, r - 1, PAL.su);
+  "camasir-makinesi": { yuk: 85, ciz: (c) => {
+    const b = SAHNE_BOYA.beyaz, { R, D, W, T, F, ek } = c;
+    sahneKutu3d(c, b);
+    R(2, ek + 1, W - 4, 2, PAL.griA); R(3, ek + 1, 1, 1, PAL.mavi); R(5, ek + 1, 1, 1, PAL.kirmizi);
+    if (c.yon !== "on") return sahneSadePanel(c, b);
+    const r = Math.max(3, Math.floor(Math.min(W - 6, F - 5) / 2));
+    D(W / 2, ek + T + 2 + r, r, PAL.gri);
+    D(W / 2, ek + T + 2 + r, r - 1, "#8ecae6");
+    D(W / 2 - 1, ek + T + 1 + r, Math.max(1, r - 3), "#c3e6f5");
   } },
-  lavabo: { yuk: 85, ciz: ({ R, P, KUTU, W, H, T }) => {
-    KUTU(0, 0, W, H, PAL.ahsap, PAL.kontur);
-    R(1, 1, W - 2, Math.max(1, T - 1), PAL.beyaz);
-    R(3, 2, Math.max(1, W - 6), Math.max(1, T - 3), PAL.su);
-    R(Math.floor(W / 2), 1, 1, 1, PAL.griK);
-    R(2, T + 2, Math.max(1, W - 4), Math.max(1, H - T - 4), PAL.ahsapA);
-    P(Math.floor(W / 2), T + 5, PAL.sari);
+  lavabo: { yuk: 85, ek: 3, ciz: (c) => {
+    const b = SAHNE_BOYA.ahsap, { R, E, W, T, F, ek } = c;
+    sahneKutu3d(c, b);
+    R(2, ek + 1, Math.max(1, W - 4), Math.max(1, T - 1), PAL.beyaz);
+    if (T >= 4) E(3, ek + 2, Math.max(2, W - 6), Math.max(2, T - 3), "#8ecae6");
+    R(Math.floor(W / 2), 0, 1, 3, PAL.griK); R(Math.floor(W / 2) - 1, 0, 3, 1, PAL.griK);
+    if (c.yon !== "on") return sahneSadePanel(c, b);
+    R(3, ek + T + 3, Math.max(1, W - 6), Math.max(1, F - 7), b.onA);
+    R(Math.floor(W / 2), ek + T + 5, 1, 2, PAL.sari);
   } },
-  klozet: { yuk: 75, ciz: ({ R, E, KUTU, W, H }) => {
+  klozet: { yuk: 75, ozel: true, ciz: ({ R, E, KUTU, W, H }) => {
     const th = Math.max(6, Math.round(H * 0.45));
     KUTU(2, 0, W - 4, th, PAL.beyaz, PAL.gri);
-    R(Math.floor(W / 2), 2, 1, 1, PAL.griK);
+    R(3, 1, W - 6, 1, "#ffffff"); R(Math.floor(W / 2), 2, 1, 1, PAL.griK);
     E(0, th - 2, W, H - th + 2, PAL.gri);
     E(1, th - 1, W - 2, H - th, PAL.beyaz);
     R(3, th + 1, Math.max(1, W - 6), 1, PAL.griA);
   } },
-  dus: { yuk: 200, ciz: ({ R, KUTU, W, H }) => {
-    KUTU(0, 0, W, H, "#cfe6f3", PAL.griK);
-    R(2, 2, W - 4, H - 4, "#e3f1f8");
-    R(Math.floor(W / 3), 1, 1, H - 3, PAL.griA);
-    R(Math.floor(W / 2) - 2, 4, 5, 2, PAL.griA);
-    R(Math.floor(W / 2), 6, 1, 4, PAL.gri);
-    R(1, H - 3, W - 2, 2, PAL.griA);
+  dus: { yuk: 200, ciz: (c) => {
+    const b = SAHNE_BOYA.cam, { R, W, T, F, ek } = c;
+    sahneKutu3d(c, b);
+    const y = ek + T;
+    R(Math.floor(W / 3), y + 1, 1, F - 3, PAL.griA);
+    R(2, y + F - 4, W - 4, 2, PAL.griA);
+    R(Math.floor(W / 2) - 2, y + 4, 5, 2, PAL.griA); R(Math.floor(W / 2), y + 6, 1, 4, PAL.gri);
+    R(2, y + 2, 1, F - 6, "#ffffff");
   } },
-  kuvet: { yuk: 55, ciz: ({ R, KUTU, W, H, T }) => {
-    KUTU(0, 0, W, H, PAL.beyaz, PAL.gri);
-    R(1, 1, W - 2, Math.max(1, T - 1), "#ffffff");
-    R(3, 2, Math.max(1, W - 6), Math.max(1, T - 3), PAL.su);
-    R(2, T + 2, Math.max(1, W - 4), 1, PAL.griA);
-    R(W - 5, T + 3, 2, 2, PAL.griK);
+  kuvet: { yuk: 55, ciz: (c) => {
+    const b = SAHNE_BOYA.beyaz, { R, E, W, T, F, ek } = c;
+    sahneKutu3d(c, b);
+    if (T >= 5) { E(3, ek + 2, Math.max(2, W - 6), Math.max(2, T - 3), "#8ecae6"); }
+    R(2, ek + T + 2, Math.max(1, W - 4), 1, b.onK);
+    if (c.yon === "on") R(W - 6, ek + T + 4, 2, 2, PAL.griK);
   } },
-  dolap: { yuk: 180, ciz: ({ R, P, KUTU, W, H }) => {
-    KUTU(0, 0, W, H, PAL.ahsap, PAL.kontur);
-    R(0, 0, W, 3, PAL.ahsapK);
+  dolap: { yuk: 180, ciz: (c) => {
+    const b = SAHNE_BOYA.ahsap, { R, P, W, T, F, ek } = c;
+    sahneKutu3d(c, b);
+    R(1, ek + T, W - 2, 3, b.onK);
+    if (c.yon !== "on") return sahneSadePanel(c, b);
+    const y = ek + T, cx = Math.floor(W / 2);
     if (W >= 14) {
-      const cx = Math.floor(W / 2);
-      R(cx, 3, 1, H - 4, PAL.ahsapK);
-      R(2, 5, cx - 3, Math.max(1, H - 9), PAL.ahsapA);
-      R(cx + 2, 5, W - cx - 4, Math.max(1, H - 9), PAL.ahsapA);
-      P(cx - 2, Math.floor(H / 2), PAL.sari); P(cx + 2, Math.floor(H / 2), PAL.sari);
+      R(cx, y + 3, 1, F - 4, b.onK);
+      R(3, y + 5, cx - 4, Math.max(1, F - 10), b.onA); R(cx + 2, y + 5, W - cx - 5, Math.max(1, F - 10), b.onA);
+      R(3, y + 5, cx - 4, 1, b.ustA); R(cx + 2, y + 5, W - cx - 5, 1, b.ustA);
+      P(cx - 2, y + Math.floor(F / 2), PAL.sari); P(cx + 2, y + Math.floor(F / 2), PAL.sari);
     } else {
-      R(2, 5, W - 4, Math.max(1, H - 9), PAL.ahsapA);
-      P(W - 4, Math.floor(H / 2), PAL.sari);
+      R(3, y + 5, W - 6, Math.max(1, F - 10), b.onA);
+      P(W - 4, y + Math.floor(F / 2), PAL.sari);
     }
   } },
-  "tv-unitesi": { yuk: 95, ciz: ({ R, KUTU, W, H }) => {
-    const cab = Math.max(8, Math.round(H * 0.45));
-    KUTU(0, H - cab, W, cab, PAL.ahsap, PAL.kontur);
-    R(1, H - cab + 1, W - 2, 1, PAL.ahsapA);
-    R(Math.floor(W / 2), H - cab + 3, 1, Math.max(1, cab - 5), PAL.ahsapK);
-    const tw = Math.max(8, Math.round(W * 0.7)), tx = Math.floor((W - tw) / 2);
-    KUTU(tx, 0, tw, Math.max(4, H - cab - 1), PAL.siyah, PAL.kontur);
-    R(tx + 1, 1, tw - 2, Math.max(2, H - cab - 3), PAL.maviK);
-    R(tx + 2, 2, 3, 1, PAL.maviA);
+  "tv-unitesi": { yuk: 45, ek: 15, ciz: (c) => {
+    const b = SAHNE_BOYA.ahsap, { R, KUTU, W, T, F, ek } = c;
+    sahneKutu3d(c, b);
+    const tw = Math.max(7, Math.round(W * 0.66)), tx = Math.floor((W - tw) / 2), ty = Math.min(2, ek);
+    if (c.yon === "yan") { R(Math.floor(W / 2) - 1, 0, 3, ek + 3, PAL.siyah); }
+    else {
+      KUTU(tx, ty, tw, ek + 3 - ty, PAL.siyah, PAL.kontur);
+      if (c.yon === "on") { R(tx + 1, ty + 1, tw - 2, Math.max(1, ek - 2 - ty), "#2f4f86"); R(tx + 2, ty + 2, Math.min(4, tw - 4), 1, "#8fb7ea"); }
+      R(Math.floor(W / 2) - 2, ek + 3, 5, 1, PAL.griK);
+    }
+    if (c.yon === "on" && F >= 6) { R(Math.floor(W / 2), ek + T + 2, 1, F - 4, b.onK); }
+    else if (c.yon !== "on") sahneSadePanel(c, b);
   } },
-  "calisma-masasi": { yuk: 105, ciz: ({ R, KUTU, W, H }) => {
-    const mon = Math.max(8, Math.round(H * 0.38));
-    const cx = Math.floor(W / 2), mw = Math.max(8, Math.min(14, Math.floor(W / 3)));
-    KUTU(cx - Math.floor(mw / 2), 0, mw, mon - 1, PAL.siyah, PAL.kontur);
-    R(cx - Math.floor(mw / 2) + 1, 1, mw - 2, Math.max(1, mon - 4), PAL.maviA);
-    R(cx - 1, mon - 1, 2, 2, PAL.griK);
-    KUTU(0, mon + 1, W, 3, PAL.ahsapA, PAL.kontur);
-    R(1, mon + 4, 2, H - mon - 4, PAL.ahsapK);
-    R(W - 3, mon + 4, 2, H - mon - 4, PAL.ahsapK);
-    R(cx - 3, mon, 7, 1, PAL.griA);
+  "calisma-masasi": { yuk: 75, ek: 12, ciz: ({ R, P, KUTU, W, T, F, ek, yon }) => {
+    const b = SAHNE_BOYA.ahsap;
+    // tabla: üst yüzey + ön kenar; sonra ince bacaklar (sadece F kadar uzun)
+    R(0, ek, W, T + 3, PAL.kontur);
+    R(1, ek + 1, W - 2, Math.max(1, T - 1), b.ust);
+    R(1, ek + 1, W - 2, 1, b.ustA);
+    R(1, ek + T, W - 2, 2, b.on);
+    R(1, ek + T + 2, W - 2, 1, b.onK);
+    R(1, ek + T + 3, 2, Math.max(1, F - 3), PAL.ahsapK);
+    R(W - 3, ek + T + 3, 2, Math.max(1, F - 3), PAL.ahsapK);
+    if (F > 8) R(3, ek + T + 3, Math.max(1, W - 6), 1, PAL.ahsapK);
+    const cx = Math.floor(W / 2), mw = Math.max(7, Math.min(13, Math.floor(W * 0.5)));
+    const taban = ek + Math.min(T - 1, Math.max(4, Math.round(T * 0.35)));
+    if (yon === "yan") { R(cx - 1, taban - 11, 3, 11, PAL.siyah); }
+    else {
+      KUTU(cx - Math.floor(mw / 2), taban - 11, mw, 10, PAL.siyah, PAL.kontur);
+      if (yon === "on") { R(cx - Math.floor(mw / 2) + 1, taban - 10, mw - 2, 7, "#8fb7ea"); R(cx - Math.floor(mw / 2) + 2, taban - 9, 3, 1, "#d6e8fa"); }
+      R(cx - 1, taban - 1, 3, 1, PAL.griK);
+    }
+    if (yon === "on" && T >= 8) R(cx - 3, ek + T - 4, 7, 2, PAL.griA);
   } },
-  sifonyer: { yuk: 90, ciz: ({ R, P, KUTU, W, H, T }) => {
-    KUTU(0, 0, W, H, PAL.ahsap, PAL.kontur);
-    R(1, 1, W - 2, Math.max(1, T - 1), PAL.ahsapA);
-    const h = H - T;
-    for (let i = 1; i <= 2; i++) R(1, T + Math.round(h * i / 3), W - 2, 1, PAL.ahsapK);
-    for (let i = 0; i < 3; i++) R(Math.floor(W / 2) - 1, T + Math.round(h * (i + 0.5) / 3), 3, 1, PAL.sari);
+  sifonyer: { yuk: 90, ciz: (c) => {
+    const b = SAHNE_BOYA.ahsap, { R, W, T, F, ek } = c;
+    sahneKutu3d(c, b);
+    if (c.yon !== "on") return sahneSadePanel(c, b);
+    const y = ek + T;
+    for (let i = 0; i < 3; i++) {
+      const y1 = y + 2 + Math.round((F - 4) * i / 3), h = Math.round((F - 4) / 3) - 1;
+      R(3, y1, W - 6, Math.max(1, h), b.onA); R(3, y1, W - 6, 1, b.ustA); R(3, y1 + Math.max(1, h) - 1, W - 6, 1, b.onK);
+      R(Math.floor(W / 2) - 1, y1 + Math.floor(h / 2), 3, 1, PAL.sari);
+    }
   } },
-  "bebek-yatagi": { yuk: 90, ciz: ({ R, KUTU, W, H, T }) => {
-    KUTU(0, 0, W, H, PAL.ahsapA, PAL.kontur);
-    R(1, 1, W - 2, Math.max(1, T - 1), "#f6e8ee");
-    R(2, 2, Math.max(1, W - 4), Math.max(1, Math.min(4, T - 2)), PAL.beyaz);
-    for (let x = 3; x < W - 2; x += 3) R(x, T + 1, 1, Math.max(1, H - T - 3), PAL.ahsapK);
-    R(1, T, W - 2, 1, PAL.ahsapK);
-    R(1, H - 3, W - 2, 2, PAL.ahsapK);
+  "bebek-yatagi": { yuk: 90, ciz: (c) => {
+    const b = SAHNE_BOYA.ahsap, { R, W, T, F, ek } = c;
+    sahneKutu3d(c, { ...b, ust: "#f6e8ee", ustA: "#ffffff" });
+    if (T >= 5) { R(3, ek + 2, Math.max(1, W - 6), Math.max(1, Math.min(4, T - 3)), "#ffffff"); R(3, ek + 2 + Math.min(4, T - 3), Math.max(1, W - 6), Math.max(1, T - 3 - Math.min(4, T - 3)), PAL.pembe); }
+    const y = ek + T;
+    R(1, y, W - 2, F - 1, b.on);
+    for (let x = 3; x < W - 3; x += 3) R(x, y + 2, 1, Math.max(1, F - 5), b.onK);
+    R(1, y + 1, W - 2, 1, b.ustA);
+    R(1, y + F - 3, W - 2, 2, b.onK);
   } },
-  "cop-kovasi": { yuk: 40, ciz: ({ R, KUTU, W, H }) => {
-    KUTU(0, 0, W, H, PAL.gri, PAL.kontur);
-    R(0, 0, W, 3, PAL.griA);
-    R(Math.floor(W / 2) - 1, 1, 3, 1, PAL.griK);
+  yatak: { yuk: 50, ek: 12, ciz: (c) => {
+    // Yandan görünüm (yatak uzunlamasına): baş ucu solda (90) ya da sağda (270)
+    const b = SAHNE_BOYA.ahsap, { R, W, T, F, ek, sag } = c;
+    const y0 = ek;
+    R(0, y0, W, T + F, PAL.kontur);
+    R(1, y0 + 1, W - 2, Math.max(1, T - 1), "#efe6d2");
+    R(1, y0 + T, W - 2, Math.max(1, F - 1), b.on);
+    R(1, y0 + T, W - 2, 1, b.onK); R(1, y0 + T + 1, W - 2, 1, b.ustA); R(1, y0 + F + T - 3, W - 2, 2, b.onK);
+    const bas = 5, hx = sag ? W - 1 - bas : 1;
+    const pw = Math.min(11, Math.floor(W * 0.2)), px = sag ? W - 2 - pw - 3 : 4;
+    if (T >= 6) {
+      R(px, y0 + 3, pw, Math.max(2, T - 6), "#ffffff"); R(px, y0 + 3, pw, 1, "#dfe6ee");
+      const bx = sag ? 2 : px + pw + 1, bw = W - pw - 8;
+      R(bx, y0 + 2, Math.max(1, bw), Math.max(2, T - 4), PAL.maviK);
+      R(bx, y0 + 2, Math.max(1, bw), 2, PAL.mavi);
+      for (let x = bx + 3; x < bx + bw - 1; x += 6) R(x, y0 + 4, 1, Math.max(1, T - 8), PAL.mavi);
+    }
+    R(sag ? W - 1 - bas : 0, 0, bas, y0 + T + F, PAL.kontur); R(sag ? W - bas : 1, 1, bas - 2, y0 + T + F - 2, b.onK);
+    R(sag ? W - bas + 1 : 2, 1, 1, y0 + T + F - 3, b.onA);
+    R(sag ? 0 : W - 3, y0 - 2 > 0 ? y0 - 2 : 0, 3, y0 + T + F - Math.max(0, y0 - 2), PAL.kontur); R(sag ? 1 : W - 2, y0 - 1 > 0 ? y0 - 1 : 1, 1, y0 + T + F - Math.max(1, y0 - 1) - 1, b.onK);
   } },
-  kutu: { yuk: 40, ciz: ({ R, P, KUTU, W, H }) => {
-    KUTU(0, 0, W, H, PAL.ahsapA, PAL.kontur);
-    R(1, 1, W - 2, 1, "#e0b377");
-    const n = Math.max(1, Math.min(W, H) - 3);
+  "cop-kovasi": { yuk: 40, ciz: (c) => {
+    const b = SAHNE_BOYA.gri, { R, W, T, ek } = c;
+    sahneKutu3d(c, b);
+    R(Math.floor(W / 2) - 1, ek + 1, 3, 1, PAL.griK);
+  } },
+  kutu: { yuk: 40, ciz: (c) => {
+    const b = SAHNE_BOYA.ahsap, { R, P, W, T, F, ek } = c;
+    sahneKutu3d(c, b);
+    const y = ek + T, n = Math.max(1, Math.min(W - 4, F - 4));
     for (let i = 0; i < n; i++) {
-      const x = 1 + Math.round(i * (W - 3) / Math.max(1, n - 1)), y = 1 + Math.round(i * (H - 3) / Math.max(1, n - 1));
-      P(x, y, PAL.ahsapK); P(x, H - 1 - y, PAL.ahsapK);
+      const x = 2 + Math.round(i * (W - 5) / Math.max(1, n - 1)), yy = y + 2 + Math.round(i * (F - 5) / Math.max(1, n - 1));
+      P(x, yy, b.onK); P(x, y + F - 3 - (yy - y - 2), b.onK);
     }
   } }
 };
+
+function sahneTezgahGovde(c) {
+  const b = SAHNE_BOYA.tezgah, { R, P, W, T, F, ek } = c;
+  sahneKutu3d(c, b);
+  if (c.yon !== "on") return sahneSadePanel(c, b);
+  const y = ek + T, n = Math.max(1, Math.round((W - 2) / 10)), kw = Math.floor((W - 2) / n);
+  for (let i = 0; i < n; i++) {
+    const x = 1 + i * kw;
+    R(x + 1, y + 3, kw - 2, Math.max(1, F - 6), b.onA);
+    R(x + 1, y + 3, kw - 2, 1, "#e0b377");
+    P(x + kw - 4, y + 6, PAL.sari);
+  }
+}
 
 // Atlas çizimi seçimi: tür + dönüş + ad -> atlas parça adı (yoksa null = kodla çizilir)
 function sahneAtlasAdi(g) {
   const don = (g.don || 0) % 360;
   const ad = (g.esya || "").toLowerCase();
   switch (g.tur) {
-    case "yatak": return "yatak";
+    case "yatak": return (don === 90 || don === 270) ? null : "yatak"; // yan görünüm kodla çizilir
     case "koltuk": return don === 180 ? "koltuk-arka" : don === 90 ? "koltuk-yan-b" : don === 270 ? "koltuk-yan-a" : "koltuk";
     case "tekli-koltuk": return don === 180 ? "fotel-arka" : don === 90 ? "fotel-sag" : don === 270 ? "fotel-sol" : "fotel-on";
     case "masa": return "masa";
@@ -264,17 +353,24 @@ function sahneAtlasAdi(g) {
   }
 }
 
-// Kodla çizilen bir mobilya için sprite (tuval) üretir
+// Kodla çizilen bir mobilya için sprite (tuval) üretir. fw/fd = ayak izi eni/derinliği (piksel). Yön eşya dönüşünden gelir.
 const sahneMobilyaOnbellek = {};
-function sahneMobilyaSprite(tur, wPx, dPx) {
+function sahneMobilyaSprite(g, fw, fd) {
+  const tur = g.tur;
   const m = SAHNE_MOBILYA[tur] || SAHNE_MOBILYA.kutu;
-  const hPx = Math.max(6, Math.round(m.yuk / SAHNE_PX_CM));
+  const don = (((g.don || 0) % 360) + 360) % 360;
+  const yon = don === 180 ? "arka" : (don === 90 || don === 270) ? "yan" : "on";
+  // Yatak yan dururken baş ucu, eşyaya YAKIN olan yan duvara dönük olsun (baş ucu duvara yakın olur)
+  const sag = (tur === "yatak" && yon === "yan") ? (g.x + g.w / 2) > 50 : don === 270;
+  const F = Math.max(6, Math.round(m.yuk / SAHNE_PX_CM));
   const uzun = m.yuk >= 120;
-  const T = Math.max(2, uzun ? Math.min(3, dPx) : Math.min(dPx, 70)); // üst yüzey (derinlik) yüksekliği
-  const W = Math.max(5, wPx), H = hPx + T;
-  const anahtar = `${tur}|${W}|${H}|${T}`;
+  const T = Math.max(2, uzun ? Math.min(fd, 8) : Math.min(fd, 70)); // üst yüzey (derinlik) yüksekliği
+  const ek = m.ek || 0;
+  const W = Math.max(5, fw);
+  const H = m.ozel ? F + 6 : ek + T + F;
+  const anahtar = `${tur}|${W}|${H}|${T}|${yon}|${sag ? 1 : 0}`;
   if (sahneMobilyaOnbellek[anahtar]) return sahneMobilyaOnbellek[anahtar];
-  return (sahneMobilyaOnbellek[anahtar] = pikselTuval(W, H, c => m.ciz({ ...c, T })));
+  return (sahneMobilyaOnbellek[anahtar] = pikselTuval(W, H, c => m.ciz({ ...c, T, F, ek, yon, sag })));
 }
 
 // ---------- Zemin ve duvar çizimi ----------
@@ -367,6 +463,14 @@ function sahneCiz(oda, olcu) {
   sahneZeminCiz(k, o.x0, o.yZemin, wZemin, hZemin, sahneZeminTuru(oda));
   k.fillStyle = "rgba(0,0,0,.22)"; k.fillRect(o.x0, o.yZemin, wZemin, 3);        // duvar dibi gölgesi
   k.fillStyle = "rgba(0,0,0,.12)"; k.fillRect(o.x0, o.yZemin, 2, hZemin); k.fillRect(o.x0 + wZemin - 2, o.yZemin, 2, hZemin);
+  // Temas gölgeleri: eşyaların tabanında yumuşak koyu leke (derinlik hissi)
+  oda.esyalar.forEach(g => {
+    if (g.tur === "hali" || g.tur === "alaturka") return;
+    const sx = o.x0 + Math.round(g.x * wZemin / 100), sy = o.yZemin + Math.round((g.y + g.h) * hZemin / 100);
+    const sw = Math.max(3, Math.round(g.w * wZemin / 100));
+    k.fillStyle = "rgba(30,15,0,.16)"; k.fillRect(sx - 1, sy - 2, sw + 3, 5);
+    k.fillStyle = "rgba(30,15,0,.14)"; k.fillRect(sx + 1, sy, sw + 2, 4);
+  });
   // Düz zemin eşyaları (halı, alaturka)
   oda.esyalar.forEach(g => {
     if (g.tur !== "hali" && g.tur !== "alaturka") return;
@@ -401,7 +505,7 @@ function sahneCiz(oda, olcu) {
     const fw = Math.max(3, Math.round(g.w * wZemin / 100)), fh = Math.max(3, Math.round(g.h * hZemin / 100));
     let tuval;
     const atlasAdi = sahneAtlasAdi(g);
-    tuval = atlasAdi ? sahneParca(atlasAdi) : sahneMobilyaSprite(g.tur, fw, fh);
+    tuval = atlasAdi ? sahneParca(atlasAdi) : sahneMobilyaSprite(g, fw, fh);
     const sx = fx + fw / 2 - tuval.width / 2;
     const sy = fy + fh - tuval.height;
     liste.push({ g, tuval, sx, sy, alt: fy + fh });

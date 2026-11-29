@@ -14,6 +14,9 @@ let odaListeModu = false;   // oda ekranında plan yerine görev listesi
 let pikselMod = true;
 try { if (localStorage.getItem("ev-harita-piksel") === "0") pikselMod = false; } catch (e) { /* kayıt yoksa açık */ }
 // Oda ekranı: "Sahne" (3/4 bakış, duvarlı) ya da "Plan" (kuşbakışı, düzenleme). Piksel görünüm açıkken geçerli; bu telefonda hatırlanır.
+// NOT: Sahne görünümü şimdilik RAFTA (dosyaları _rafta/sahne/ içinde, bkz. OKU-BENI.txt). sahne.js yüklenmediyse
+// SAHNE_VAR false olur, düğme ve geçiş hiç çıkmaz; kod bozulmadan durur.
+const SAHNE_VAR = typeof sahneCiz === "function";
 let sahneModu = true;
 try { if (localStorage.getItem("ev-harita-sahne") === "0") sahneModu = false; } catch (e) { /* kayıt yoksa sahne */ }
 let evGorunum = "oda";
@@ -889,7 +892,7 @@ function odaCiz(ana) {
   listeBtn.textContent = odaListeModu ? "🗺 Plan" : "📋 Liste";
   listeBtn.onclick = () => { odaListeModu = !odaListeModu; duzenle = false; panelDuzen = null; ciz(); };
   // Sahne <-> Plan geçişi (sadece piksel görünümde)
-  const sahneAcik = pikselMod && sahneModu && !duzenle && !odaListeModu;
+  const sahneAcik = SAHNE_VAR && pikselMod && sahneModu && !duzenle && !odaListeModu;
   const sahneBtn = document.createElement("button");
   sahneBtn.className = "geri";
   sahneBtn.textContent = sahneModu ? "🗺 Plan" : "🎬 Sahne";
@@ -900,11 +903,11 @@ function odaCiz(ana) {
   };
   ust.appendChild(geri);
   ust.appendChild(listeBtn);
-  if (pikselMod && !odaListeModu) ust.appendChild(sahneBtn);
+  if (SAHNE_VAR && pikselMod && !odaListeModu) ust.appendChild(sahneBtn);
   if (!odaListeModu) {
     // Sahnedeyken "Yerleştir": plana geçip düzenlemeyi aç
     mod.onclick = () => {
-      if (pikselMod && sahneModu && !duzenle) { sahneModu = false; duzenle = true; } else { duzenle = !duzenle; }
+      if (SAHNE_VAR && pikselMod && sahneModu && !duzenle) { sahneModu = false; duzenle = true; } else { duzenle = !duzenle; }
       panelDuzen = null;
       ciz();
     };
@@ -1863,9 +1866,11 @@ function gorunumAyariCiz(ana) {
     seg.appendChild(b);
   });
   kap.appendChild(seg);
-  const atif = document.createElement("small");
-  atif.textContent = "Sahne görünümündeki çizimlerin bir kısmı \"Pixel Lands - Interiors\" (trislin) demosundan alınmıştır; mutfak, banyo gibi diğer eşyalar bu uygulama için çizilmiştir.";
-  kap.appendChild(atif);
+  if (SAHNE_VAR) {
+    const atif = document.createElement("small");
+    atif.textContent = "Sahne görünümündeki çizimlerin çoğu Bitglow'un \"Pixel Interior\" paketindendir (yazarın izniyle kullanılmıştır); paketin içinde olmayan eşyalar bu uygulama için çizilmiştir.";
+    kap.appendChild(atif);
+  }
   ana.appendChild(kap);
 }
 

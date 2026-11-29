@@ -1,0 +1,8 @@
+﻿ESKI SAHNE SURUMU (RAFTA) - 2026-11-30
+======================================
+Bu klasordeki sahne.js ve sahne-atlas.png, sahne gorunumunun ILK surumudur ("Pixel Lands Interiors" DEMOSUNDAN kirpilmis
+parcalarla). Artik KULLANILMIYOR; yerine bitglow "Pixel Interior" paketiyle yeniden yapilan guncel surum ana dizinde
+(ev-harita\sahne.js ve ev-harita\sahne-atlas.png).
+
+Neden saklaniyor: eski demo atlasi lisansi "yeniden dagitim yasak" olan bir demodan geldi; guncel surumde kullanilmiyor.
+Genel siteye KOYMAYIN. Gerekirse silinebilir.

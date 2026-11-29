@@ -1,0 +1,8 @@
+﻿BITGLOW "PIXEL INTERIOR" LISANS NOTU
+====================================
+- Kaynak: bitglow (itch.io) "Pixel Interior" serisi: Living Room & Kitchen (LRK), Bedroom (BR), Bathroom (BA). 16x16 kare.
+- Izin: bitglow-license.txt (yazarla e-posta yazismasi sonucu, Emre Basaran'in projesi icin "her acidan serbest").
+- Dikkat: Bu izin Emre Basaran'in PROJESI icindir. Uygulama baskalarina (farkli ev sahiplerine/"motor" olarak) sunulursa
+  yazardan ayrica izin alinmali. Asset dosyalarini tek basina/paket olarak yeniden dagitma ("redistribute") yok.
+- Sadece KULLANILAN parcalar sahne-atlas.png icinde (orijinal paket genel siteye konmaz).
+- Bu klasor (_lisans) GitHub'a YUKLENMEZ (icinde kisi adi var; e-posta kaydini da saklayin).

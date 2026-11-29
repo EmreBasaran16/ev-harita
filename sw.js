@@ -1,6 +1,6 @@
 // Service worker: uygulama dosyalarını telefona kaydeder, internet yokken de açılır.
 // Dosyaları güncellediğinde SURUM numarasını artır ki telefonlar yeni sürümü alsın.
-const SURUM = "v30";
+const SURUM = "v36";
 const DOSYALAR = [
   "./",
   "index.html",
@@ -18,7 +18,7 @@ const DOSYALAR = [
 ];
 
 self.addEventListener("install", e => {
-  // cache: "reload" = tarayıcının 10 dakikalık önbelleğini atla, her dosyayı sunucudan taze al
+  // cache: "reload" = tarayÄ±cÄ±nÄ±n 10 dakikalÄ±k Ã¶nbelleÄŸini atla, her dosyayÄ± sunucudan taze al
   e.waitUntil(
     caches.open(SURUM).then(c =>
       Promise.all(DOSYALAR.map(d => c.add(new Request(d, { cache: "reload" }))))
@@ -34,14 +34,14 @@ self.addEventListener("activate", e => {
   self.clients.claim();
 });
 
-// Önce internetten dene (hep güncel kalsın), olmazsa kayıtlı kopyayı göster.
+// Ã–nce internetten dene (hep gÃ¼ncel kalsÄ±n), olmazsa kayÄ±tlÄ± kopyayÄ± gÃ¶ster.
 self.addEventListener("fetch", e => {
   if (e.request.method !== "GET") return;
-  // Sadece kendi dosyalarımızı ve Firebase kütüphanesini ele al.
-  // Firestore'un canlı bağlantısına (googleapis) karışma.
+  // Sadece kendi dosyalarÄ±mÄ±zÄ± ve Firebase kÃ¼tÃ¼phanesini ele al.
+  // Firestore'un canlÄ± baÄŸlantÄ±sÄ±na (googleapis) karÄ±ÅŸma.
   const adres = new URL(e.request.url);
   if (adres.origin !== self.location.origin && adres.hostname !== "www.gstatic.com") return;
-  // no-cache = her seferinde sunucuya "değişti mi?" diye sor (değişmediyse hızlıca aynısı gelir)
+  // no-cache = her seferinde sunucuya "deÄŸiÅŸti mi?" diye sor (deÄŸiÅŸmediyse hÄ±zlÄ±ca aynÄ±sÄ± gelir)
   const taze = adres.origin === self.location.origin ? new Request(e.request, { cache: "no-cache" }) : e.request;
   e.respondWith(
     fetch(taze)
@@ -53,3 +53,4 @@ self.addEventListener("fetch", e => {
       .catch(() => caches.match(e.request))
   );
 });
+
