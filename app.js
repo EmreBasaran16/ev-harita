@@ -574,6 +574,25 @@ function odaCiz(ana) {
         panel.appendChild(b);
       });
 
+      // Katman: üst üste binen eşyalarda hangisi üstte görünsün (listede sonra gelen üstte durur)
+      const sira = document.createElement("div");
+      sira.className = "boyut-kutu";
+      const idx = oda.esyalar.indexOf(secili);
+      [["⬆ Öne getir", idx === oda.esyalar.length - 1, "one"], ["⬇ Arkaya gönder", idx === 0, "arka"]].forEach(([yazi, pasif, yon]) => {
+        const b = document.createElement("button");
+        b.className = "sekil-btn";
+        b.textContent = yazi;
+        b.disabled = pasif;
+        b.onclick = () => {
+          oda.esyalar.splice(idx, 1);
+          if (yon === "one") oda.esyalar.push(secili);
+          else oda.esyalar.unshift(secili);
+          kaydetVeCiz();
+        };
+        sira.appendChild(b);
+      });
+      panel.appendChild(sira);
+
       // Boyut düğmeleri: köşeden sürüklemek zor olduğunda (özellikle küçük eşyalarda) dokunarak ayarla
       const boyut = document.createElement("div");
       boyut.className = "boyut-kutu";
@@ -690,7 +709,9 @@ function odaCiz(ana) {
         yeni.x = yer.x;
         yeni.y = yer.y;
       }
-      oda.esyalar.push(yeni);
+      // Halı zemindedir: listenin başına konur ki diğer eşyaların altında kalsın (ekranda sonra gelen üstte durur)
+      if (yeni.tur === "hali") oda.esyalar.unshift(yeni);
+      else oda.esyalar.push(yeni);
       seciliId = yeni.id;
       panelDuzen = null;
       acikBolum.yeniEsya = false;
