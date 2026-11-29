@@ -43,6 +43,17 @@ h2 { font-size: 17px; }
 .panel small { display: block; margin: 4px 0 8px; }
 .panel button { padding: 8px 14px; border: 0; border-radius: 6px; font-size: 15px; cursor: pointer; margin-right: 6px; }
 .panel .sil { background: rgba(255,255,255,.35); color: #fff; }
+.panel-baslik { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
+.panel-baslik b { flex: 1 1 100%; }
+.panel .hafif { background: #fff; border: 1px solid #bbb; padding: 6px 10px; font-size: 13px; }
+.gorev-satir { border-radius: 8px; padding: 10px; margin-top: 8px; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.4); }
+.gorev-satir b { font-size: 16px; }
+.gorev-satir small { display: block; margin: 4px 0 8px; }
+.panel .gri { background: rgba(255,255,255,.35); color: #fff; }
+.panel .ekle-btn { margin-top: 8px; background: #fff; border: 1px dashed #888; width: 100%; }
+.panel .duzen-form { background: #fff; padding: 10px; border-radius: 8px; margin-top: 8px; }
+.parca .seritler.mini { gap: 2px; }
+.parca .seritler.mini i { height: 6px; min-width: 3px; border-radius: 2px; outline: 1px solid rgba(255,255,255,.8); }
 .panel .sekil-btn { background: #fff; border: 1px solid #bbb; }
 .panel .sekil-btn.aktif { background: #1a73e8; color: #fff; border-color: #1a73e8; }
 .tutamac { position: absolute; right: 4px; bottom: 4px; width: 22px; height: 22px; background: #222; border-radius: 50%; opacity: .85; touch-action: none; cursor: nwse-resize; }

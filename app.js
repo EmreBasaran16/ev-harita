@@ -2,7 +2,7 @@ let veri = Veri.oku();
 let acikOdaId = null;       // null = ev özeti ekranı
 let seciliId = null;        // odada seçili eşya
 let duzenle = false;        // "Yerleştir" modu
-let duzenleGorevId = null;  // görev bilgisi düzenlenen eşya
+let panelDuzen = null;      // panelde açık form: {tur: "yeni" | "gorev" | "esyaAd", id}
 let surukluyor = false;
 let bekleyenUzak = null;    // eşten gelen ama o an ekrana uygulanamayan güncelleme
 
@@ -10,6 +10,7 @@ const VARSAYILAN_W = 28; // eşya kutusu genişliği (planın yüzdesi)
 const VARSAYILAN_H = 16; // eşya kutusu yüksekliği (planın yüzdesi)
 const MIN_W = 10;
 const MIN_H = 8;
+const GORUNSUZ = "hsl(215, 12%, 48%)"; // görevi olmayan eşyanın rengi
 
 const SEKILLER = [
   ["koseli", "▭ Köşeli"],
@@ -22,33 +23,37 @@ function guvenli(s) {
   return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 }
 
-// Eşyanın görevi var mı? (görev adı ve gün sayısı varsa)
-function gorevVar(g) {
-  return Boolean(g.gorev) && g.gun > 0;
+function yeniId() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 }
 
-// Görevsiz eşyalar nötr gri, görevliler yeşil→kırmızı
-function gRenk(g) {
-  return gorevVar(g) ? renk(oranHesapla(g)) : "hsl(215, 12%, 48%)";
-}
-
+// ---------- Görev hesapları (t = bir görev) ----------
 // 0 = yeni yapıldı, 1 = süre doldu
-function oranHesapla(g) {
-  if (!gorevVar(g)) return 0;
-  const gecen = (Date.now() - g.sonYapilan) / GUN_MS;
-  return Math.min(gecen / g.gun, 1);
+function oran(t) {
+  const gecen = (Date.now() - t.sonYapilan) / GUN_MS;
+  return Math.min(Math.max(gecen / t.gun, 0), 1);
 }
 
 // Yeşilden (120) kırmızıya (0) akan renk
-function renk(oran) {
-  return `hsl(${120 * (1 - oran)}, 65%, 40%)`;
+function renk(o) {
+  return `hsl(${120 * (1 - o)}, 65%, 40%)`;
 }
 
-function kalanYazi(g) {
-  if (!gorevVar(g)) return "";
-  const kalan = g.gun - (Date.now() - g.sonYapilan) / GUN_MS;
+function kalanYazi(t) {
+  const kalan = t.gun - (Date.now() - t.sonYapilan) / GUN_MS;
   if (kalan <= 0) return `${Math.ceil(-kalan)} gün gecikti!`;
   return `${Math.ceil(kalan)} gün kaldı`;
+}
+
+// Bir eşyanın görevleri, en acilden başlayarak
+function acilSirali(esya) {
+  return [...esya.gorevler].sort((a, b) => oran(b) - oran(a));
+}
+
+// Görev başına bir renkli şerit
+function seritHtml(gorevler, ekSinif) {
+  const parcalar = gorevler.map(t => `<i style="background:${renk(oran(t))}"></i>`).join("");
+  return `<div class="seritler ${ekSinif || ""}">${parcalar}</div>`;
 }
 
 function sinirla(n, alt, ust) {
@@ -57,7 +62,7 @@ function sinirla(n, alt, ust) {
 
 // Konum, boyut ve şekli olmayan eşyalara varsayılan değer ver
 function konumGaranti(oda) {
-  oda.gorevler.forEach((g, i) => {
+  oda.esyalar.forEach((g, i) => {
     if (typeof g.x !== "number" || typeof g.y !== "number") {
       g.x = 4 + (i % 3) * 32;
       g.y = 4 + Math.floor(i / 3) * 20;
@@ -123,17 +128,20 @@ function ozetCiz(ana) {
   veri.odalar.forEach(oda => {
     const kutu = document.createElement("button");
     kutu.className = "oda-kutu";
-    // En acilden en rahata doğru sıralı; her görev için ayrı bir renk şeridi çizilir
-    const gorevliler = oda.gorevler.filter(gorevVar).sort((a, b) => oranHesapla(b) - oranHesapla(a));
-    if (gorevliler.length === 0) {
-      const not = oda.gorevler.length ? `${oda.gorevler.length} eşya, görev yok` : "Eşya yok";
+
+    // Odadaki bütün eşyaların bütün görevleri, en acilden başlayarak
+    const hepsi = [];
+    oda.esyalar.forEach(e => e.gorevler.forEach(t => hepsi.push({ e, t })));
+    hepsi.sort((a, b) => oran(b.t) - oran(a.t));
+
+    if (hepsi.length === 0) {
+      const not = oda.esyalar.length ? `${oda.esyalar.length} eşya, görev yok` : "Eşya yok";
       kutu.innerHTML = `<b>${guvenli(oda.ad)}</b><div class="seritler bos"><i></i></div><small>${not}</small>`;
     } else {
-      const enAcil = gorevliler[0];
-      const seritler = gorevliler.map(g => `<i style="background:${renk(oranHesapla(g))}"></i>`).join("");
-      kutu.innerHTML = `<b>${guvenli(oda.ad)}</b><div class="seritler">${seritler}</div><small>${guvenli(enAcil.esya)}: ${kalanYazi(enAcil)}</small>`;
+      const en = hepsi[0];
+      kutu.innerHTML = `<b>${guvenli(oda.ad)}</b>${seritHtml(hepsi.map(x => x.t))}<small>${guvenli(en.e.esya)} · ${guvenli(en.t.ad)}: ${kalanYazi(en.t)}</small>`;
     }
-    kutu.onclick = () => { acikOdaId = oda.id; seciliId = null; duzenleGorevId = null; duzenle = false; ciz(); };
+    kutu.onclick = () => { acikOdaId = oda.id; seciliId = null; panelDuzen = null; duzenle = false; ciz(); };
     izgara.appendChild(kutu);
   });
   ana.appendChild(izgara);
@@ -145,7 +153,7 @@ function ozetCiz(ana) {
     <button type="submit">Oda ekle</button>`;
   form.onsubmit = e => {
     e.preventDefault();
-    veri.odalar.push({ id: Date.now(), ad: document.getElementById("odaAdInput").value, gorevler: [] });
+    veri.odalar.push({ id: Date.now(), ad: document.getElementById("odaAdInput").value, esyalar: [] });
     kaydetVeCiz();
   };
   ana.appendChild(form);
@@ -270,7 +278,7 @@ function odaCiz(ana) {
   const mod = document.createElement("button");
   mod.className = "geri" + (duzenle ? " aktif" : "");
   mod.textContent = duzenle ? "✓ Bitti" : "✏️ Yerleştir";
-  mod.onclick = () => { duzenle = !duzenle; duzenleGorevId = null; ciz(); };
+  mod.onclick = () => { duzenle = !duzenle; panelDuzen = null; ciz(); };
   ust.appendChild(geri);
   ust.appendChild(mod);
   ana.appendChild(ust);
@@ -282,20 +290,23 @@ function odaCiz(ana) {
   // Plan alanı
   const plan = document.createElement("div");
   plan.className = "plan" + (duzenle ? " duzenleniyor" : "");
-  oda.gorevler.forEach(g => {
+  oda.esyalar.forEach(g => {
+    const sirali = acilSirali(g);
+    const enAcil = sirali[0];
     const parca = document.createElement("div");
     parca.className = `parca sekil-${g.sekil}` + (g.id === seciliId ? " secili" : "");
     parca.style.left = g.x + "%";
     parca.style.top = g.y + "%";
     parca.style.width = g.w + "%";
     parca.style.height = g.h + "%";
-    parca.style.background = gRenk(g);
-    parca.innerHTML = `<b>${guvenli(g.esya)}</b><small>${kalanYazi(g)}</small>`;
+    parca.style.background = enAcil ? renk(oran(enAcil)) : GORUNSUZ;
+    parca.innerHTML = `<b>${guvenli(g.esya)}</b><small>${enAcil ? kalanYazi(enAcil) : ""}</small>`
+      + (sirali.length > 1 ? seritHtml(sirali, "mini") : "");
 
     if (!duzenle) {
       parca.onclick = () => {
         seciliId = (seciliId === g.id) ? null : g.id;
-        duzenleGorevId = null;
+        panelDuzen = null;
         ciz();
       };
     } else {
@@ -356,9 +367,9 @@ function odaCiz(ana) {
   // Alt bilgi paneli
   const panel = document.createElement("div");
   panel.className = "panel";
-  const secili = oda.gorevler.find(g => g.id === seciliId);
+  const secili = oda.esyalar.find(g => g.id === seciliId);
 
-  if (oda.gorevler.length === 0) {
+  if (oda.esyalar.length === 0) {
     panel.innerHTML = "<p>Bu odada henüz eşya yok. Aşağıdan ekle, sonra \"Yerleştir\" ile yerine koy.</p>";
 
   } else if (duzenle) {
@@ -377,96 +388,26 @@ function odaCiz(ana) {
     }
 
   } else if (!secili) {
-    panel.innerHTML = "<p>Bir eşyaya dokun, görevi burada görünsün.</p>";
-
-  } else if (duzenleGorevId === secili.id) {
-    // Görev bilgisini düzenleme formu
-    panel.classList.add("renkli");
-    panel.style.background = gRenk(secili);
-    const f = document.createElement("form");
-    f.className = "duzen-form";
-    f.innerHTML = `<input name="esya" required placeholder="Eşya">
-      <input name="gorev" placeholder="Görev (boş bırakırsan görevsiz eşya olur)">
-      <label><input name="gun" type="number" min="1"> günde bir</label>
-      <div><button type="submit">Kaydet</button> <button type="button" class="sil" id="vazgec">Vazgeç</button></div>`;
-    f.elements.esya.value = secili.esya;
-    f.elements.gorev.value = secili.gorev || "";
-    f.elements.gun.value = secili.gun || 7;
-    f.elements.gun.oninput = () => f.elements.gun.setCustomValidity("");
-    f.onsubmit = e => {
-      e.preventDefault();
-      const gorev = f.elements.gorev.value.trim();
-      const gun = Number(f.elements.gun.value);
-      if (gorev && !(gun > 0)) {
-        f.elements.gun.setCustomValidity("Görev için gün sayısı gir");
-        f.elements.gun.reportValidity();
-        return;
-      }
-      const oncedenVardi = gorevVar(secili);
-      secili.esya = f.elements.esya.value;
-      secili.gorev = gorev;
-      secili.gun = gorev ? gun : null;
-      // Görev yeni eklendiyse sayaç şimdiden başlasın
-      if (gorev && !oncedenVardi) secili.sonYapilan = Date.now();
-      duzenleGorevId = null;
-      kaydetVeCiz();
-    };
-    f.querySelector("#vazgec").onclick = () => { duzenleGorevId = null; ciz(); };
-    panel.appendChild(f);
+    panel.innerHTML = "<p>Bir eşyaya dokun, görevleri burada görünsün.</p>";
 
   } else {
-    panel.style.background = gRenk(secili);
-    panel.classList.add("renkli");
-    panel.innerHTML = gorevVar(secili)
-      ? `<b>${guvenli(secili.esya)}</b><small>${guvenli(secili.gorev)} · ${secili.gun} günde bir · ${kalanYazi(secili)}${secili.sonYapan ? " · Son yapan: " + guvenli(oyuncuAd(secili.sonYapan)) : ""}</small>`
-      : `<b>${guvenli(secili.esya)}</b><small>Bu eşyanın görevi yok.</small>`;
-
-    const yaptim = document.createElement("button");
-    yaptim.textContent = "Yaptım";
-    yaptim.onclick = () => {
-      secili.sonYapilan = Date.now();
-      secili.sonYapan = Veri.ben();
-      kaydetVeCiz();
-    };
-
-    const duzenleBtn = document.createElement("button");
-    duzenleBtn.textContent = gorevVar(secili) ? "Düzenle" : "Görev ekle / düzenle";
-    duzenleBtn.className = "sil";
-    duzenleBtn.onclick = () => { duzenleGorevId = secili.id; ciz(); };
-
-    const sil = document.createElement("button");
-    sil.textContent = "Sil";
-    sil.className = "sil";
-    sil.onclick = () => {
-      if (sil.dataset.emin) {
-        oda.gorevler = oda.gorevler.filter(x => x.id !== secili.id);
-        seciliId = null;
-        kaydetVeCiz();
-      } else {
-        sil.dataset.emin = "1";
-        sil.textContent = "Emin misin?";
-      }
-    };
-
-    if (gorevVar(secili)) panel.appendChild(yaptim);
-    panel.appendChild(duzenleBtn);
-    panel.appendChild(sil);
+    esyaPaneliCiz(panel, oda, secili);
   }
   ana.appendChild(panel);
 
-  // Yeni görev formu
+  // Yeni eşya formu
   const form = document.createElement("form");
   form.className = "form";
-  form.innerHTML = `<h2>Yeni eşya / görev ekle</h2>
-    <input id="adInput" placeholder="Eşya (ör. Klozet)" required>
-    <input id="gorevInput" placeholder="Görev (boş bırakırsan sadece eşya olur)">
+  form.innerHTML = `<h2>Yeni eşya ekle</h2>
+    <input id="adInput" placeholder="Eşya (ör. Kütüphane)" required>
+    <input id="gorevInput" placeholder="İlk görev (boş bırakırsan sadece eşya olur)">
     <label><input id="gunInput" type="number" min="1" value="7"> günde bir (görev yazdıysan)</label>
     <button type="submit">Ekle</button>`;
   form.onsubmit = e => {
     e.preventDefault();
-    const gorev = document.getElementById("gorevInput").value.trim();
+    const gorevAd = document.getElementById("gorevInput").value.trim();
     const gun = Number(document.getElementById("gunInput").value);
-    if (gorev && !(gun > 0)) {
+    if (gorevAd && !(gun > 0)) {
       const gunKutu = document.getElementById("gunInput");
       gunKutu.setCustomValidity("Görev için gün sayısı gir");
       gunKutu.reportValidity();
@@ -474,17 +415,148 @@ function odaCiz(ana) {
       return;
     }
     const yeni = {
-      id: Date.now(),
+      id: yeniId(),
       esya: document.getElementById("adInput").value,
-      gorev: gorev,
-      gun: gorev ? gun : null,
-      sonYapilan: Date.now()
+      gorevler: gorevAd ? [{ id: yeniId(), ad: gorevAd, gun, sonYapilan: Date.now() }] : []
     };
-    oda.gorevler.push(yeni);
+    oda.esyalar.push(yeni);
     seciliId = yeni.id;
+    panelDuzen = null;
     kaydetVeCiz();
   };
   ana.appendChild(form);
+}
+
+// Seçili eşyanın paneli: görev listesi + düzenleme
+function esyaPaneliCiz(panel, oda, e) {
+  // Eşya adını değiştirme formu
+  if (panelDuzen && panelDuzen.tur === "esyaAd") {
+    const f = document.createElement("form");
+    f.className = "duzen-form";
+    f.innerHTML = `<input name="ad" required placeholder="Eşya adı">
+      <div><button type="submit">Kaydet</button> <button type="button" class="vazgec">Vazgeç</button></div>`;
+    f.elements.ad.value = e.esya;
+    f.onsubmit = ev => {
+      ev.preventDefault();
+      e.esya = f.elements.ad.value.trim() || e.esya;
+      panelDuzen = null;
+      kaydetVeCiz();
+    };
+    f.querySelector(".vazgec").onclick = () => { panelDuzen = null; ciz(); };
+    panel.appendChild(f);
+    return;
+  }
+
+  // Başlık satırı
+  const baslik = document.createElement("div");
+  baslik.className = "panel-baslik";
+  baslik.innerHTML = `<b>${guvenli(e.esya)}</b>`;
+  const adDegistir = document.createElement("button");
+  adDegistir.className = "hafif";
+  adDegistir.textContent = "Adı değiştir";
+  adDegistir.onclick = () => { panelDuzen = { tur: "esyaAd" }; ciz(); };
+  const esyaSil = document.createElement("button");
+  esyaSil.className = "hafif";
+  esyaSil.textContent = "Eşyayı sil";
+  esyaSil.onclick = () => {
+    if (esyaSil.dataset.emin) {
+      oda.esyalar = oda.esyalar.filter(x => x.id !== e.id);
+      seciliId = null;
+      panelDuzen = null;
+      kaydetVeCiz();
+    } else {
+      esyaSil.dataset.emin = "1";
+      esyaSil.textContent = "Görevleriyle silinsin mi?";
+    }
+  };
+  baslik.appendChild(adDegistir);
+  baslik.appendChild(esyaSil);
+  panel.appendChild(baslik);
+
+  // Görevler
+  const sirali = acilSirali(e);
+  if (sirali.length === 0 && !(panelDuzen && panelDuzen.tur === "yeni")) {
+    const p = document.createElement("p");
+    p.textContent = "Bu eşyanın görevi yok.";
+    panel.appendChild(p);
+  }
+  sirali.forEach(t => {
+    if (panelDuzen && panelDuzen.tur === "gorev" && panelDuzen.id === t.id) {
+      panel.appendChild(gorevFormu(e, t));
+      return;
+    }
+    const satir = document.createElement("div");
+    satir.className = "gorev-satir";
+    satir.style.background = renk(oran(t));
+    const yapan = t.sonYapan ? " · Son yapan: " + guvenli(oyuncuAd(t.sonYapan)) : "";
+    satir.innerHTML = `<b>${guvenli(t.ad)}</b><small>${t.gun} günde bir · ${kalanYazi(t)}${yapan}</small>`;
+
+    const yaptim = document.createElement("button");
+    yaptim.textContent = "Yaptım";
+    yaptim.onclick = () => {
+      t.sonYapilan = Date.now();
+      t.sonYapan = Veri.ben();
+      kaydetVeCiz();
+    };
+    const duzenleBtn = document.createElement("button");
+    duzenleBtn.className = "gri";
+    duzenleBtn.textContent = "Düzenle";
+    duzenleBtn.onclick = () => { panelDuzen = { tur: "gorev", id: t.id }; ciz(); };
+    const sil = document.createElement("button");
+    sil.className = "gri";
+    sil.textContent = "Sil";
+    sil.onclick = () => {
+      if (sil.dataset.emin) {
+        e.gorevler = e.gorevler.filter(x => x.id !== t.id);
+        kaydetVeCiz();
+      } else {
+        sil.dataset.emin = "1";
+        sil.textContent = "Emin misin?";
+      }
+    };
+    satir.appendChild(yaptim);
+    satir.appendChild(duzenleBtn);
+    satir.appendChild(sil);
+    panel.appendChild(satir);
+  });
+
+  // Yeni görev ekleme
+  if (panelDuzen && panelDuzen.tur === "yeni") {
+    panel.appendChild(gorevFormu(e, null));
+  } else {
+    const ekle = document.createElement("button");
+    ekle.className = "ekle-btn";
+    ekle.textContent = "+ Görev ekle";
+    ekle.onclick = () => { panelDuzen = { tur: "yeni" }; ciz(); };
+    panel.appendChild(ekle);
+  }
+}
+
+// Görev ekleme / düzenleme formu (t = null ise yeni görev)
+function gorevFormu(e, t) {
+  const f = document.createElement("form");
+  f.className = "duzen-form";
+  f.innerHTML = `<input name="ad" required placeholder="Görev (ör. Tozunu al)">
+    <label><input name="gun" type="number" min="1" required> günde bir</label>
+    <div><button type="submit">Kaydet</button> <button type="button" class="vazgec">Vazgeç</button></div>`;
+  f.elements.ad.value = t ? t.ad : "";
+  f.elements.gun.value = t ? t.gun : 7;
+  f.onsubmit = ev => {
+    ev.preventDefault();
+    const ad = f.elements.ad.value.trim();
+    const gun = Number(f.elements.gun.value);
+    if (!ad || !(gun > 0)) return;
+    if (t) {
+      t.ad = ad;
+      t.gun = gun; // sayaç sıfırlanmaz, son yapılan tarih korunur
+    } else {
+      e.gorevler.push({ id: yeniId(), ad, gun, sonYapilan: Date.now() });
+    }
+    panelDuzen = null;
+    kaydetVeCiz();
+  };
+  f.querySelector(".vazgec").onclick = () => { panelDuzen = null; ciz(); };
+  return f;
 }
 
 // Sürüklerken veya yazı yazarken ekranı bozma

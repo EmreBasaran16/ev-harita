@@ -29,16 +29,39 @@ const ILK_ODALAR = [
   "Banyo", "Tuvalet", "Yatak odası balkonu", "Mutfak balkonu"
 ];
 
+// Veri biçimi: odalar[] → esyalar[] → gorevler[]
+//   oda   = { id, ad, esyalar: [] }
+//   esya  = { id, esya, x, y, w, h, sekil, gorevler: [] }
+//   gorev = { id, ad, gun, sonYapilan, sonYapan }
 function ilkVeri() {
   const simdi = Date.now();
-  const odalar = ILK_ODALAR.map((ad, i) => ({ id: i + 1, ad, gorevler: [] }));
+  const odalar = ILK_ODALAR.map((ad, i) => ({ id: i + 1, ad, esyalar: [] }));
   const banyo = odalar.find(o => o.ad === "Banyo");
-  banyo.gorevler = [
-    { id: 1, esya: "Klozet", gorev: "Temizle", gun: 7, sonYapilan: simdi },
-    { id: 2, esya: "Lavabo", gorev: "Temizle", gun: 3, sonYapilan: simdi - 2 * GUN_MS },
-    { id: 3, esya: "Duş", gorev: "Fayans fırçala", gun: 14, sonYapilan: simdi - 13 * GUN_MS }
+  banyo.esyalar = [
+    { id: 1, esya: "Klozet", gorevler: [{ id: "1-g", ad: "Temizle", gun: 7, sonYapilan: simdi }] },
+    { id: 2, esya: "Lavabo", gorevler: [{ id: "2-g", ad: "Temizle", gun: 3, sonYapilan: simdi - 2 * GUN_MS }] },
+    { id: 3, esya: "Duş", gorevler: [{ id: "3-g", ad: "Fayans fırçala", gun: 14, sonYapilan: simdi - 13 * GUN_MS }] }
   ];
   return { odalar };
+}
+
+// Eski biçimi (bir eşya = bir görev) yeni biçime çevirir. Zaten yeniyse dokunmaz.
+function gocYap(v) {
+  if (!v || !Array.isArray(v.odalar)) return v;
+  v.odalar.forEach(oda => {
+    if (!Array.isArray(oda.esyalar)) {
+      oda.esyalar = (oda.gorevler || []).map(g => {
+        const e = { id: g.id, esya: g.esya, gorevler: [] };
+        ["x", "y", "w", "h", "sekil"].forEach(k => { if (g[k] !== undefined) e[k] = g[k]; });
+        if (g.gorev && g.gun > 0) {
+          e.gorevler.push({ id: g.id + "-g", ad: g.gorev, gun: g.gun, sonYapilan: g.sonYapilan, sonYapan: g.sonYapan || null });
+        }
+        return e;
+      });
+    }
+    delete oda.gorevler;
+  });
+  return v;
 }
 
 // Firebase'i başlat (yüklenemezse uygulama yine yerel çalışır)
@@ -92,8 +115,14 @@ function dinle(kod) {
       const json = snap.data().json;
       if (json === sonJson) return; // değişen bir şey yok
       let yeni;
-      try { yeni = JSON.parse(json); } catch (e) { return; }
-      yerelYaz(json);
+      try { yeni = gocYap(JSON.parse(json)); } catch (e) { return; }
+      const yeniJson = JSON.stringify(yeni);
+      if (yeniJson === sonJson) return;
+      yerelYaz(yeniJson);
+      // Buluttaki veri eski biçimdeyse yeni biçime yükselt
+      if (yeniJson !== json) {
+        db.collection("evler").doc(kod).set({ json: yeniJson }).catch(() => {});
+      }
       uzakGeldiFn(yeni);
     },
     () => durumDegisti("cevrimdisi")
@@ -108,15 +137,17 @@ const Veri = {
       sonJson = JSON.stringify(v);
       return v;
     }
-    sonJson = kayit;
-    const v = JSON.parse(kayit);
-    // Eski sürümden (tek oda) yeni sürüme geçiş
+    let v = JSON.parse(kayit);
+    // En eski sürümden (tek oda) geçiş
     if (!v.odalar) {
       const yeni = ilkVeri();
       const banyo = yeni.odalar.find(o => o.ad === "Banyo");
+      delete banyo.esyalar;
       banyo.gorevler = v.gorevler || [];
-      return yeni;
+      v = yeni;
     }
+    v = gocYap(v);
+    yerelYaz(JSON.stringify(v));
     return v;
   },
 
@@ -174,10 +205,9 @@ const Veri = {
     if (kod.length < 16) throw new Error("Kod çok kısa görünüyor, tekrar kontrol et.");
     const snap = await db.collection("evler").doc(kod).get({ source: "server" });
     if (!snap.exists) throw new Error("Bu kodla bir ev bulunamadı.");
-    const json = snap.data().json;
-    const veri = JSON.parse(json);
+    const veri = gocYap(JSON.parse(snap.data().json));
     localStorage.setItem(KOD_ANAHTARI, kod);
-    yerelYaz(json);
+    yerelYaz(JSON.stringify(veri));
     dinle(kod);
     return veri;
   },
