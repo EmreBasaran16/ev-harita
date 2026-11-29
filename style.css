@@ -39,6 +39,13 @@ h2 { font-size: 17px; }
 .env-btn.aktif { border-color: #1a73e8; background: #e8f0fe; }
 .env-btn svg { width: 38px; height: 30px; fill: none; stroke: #444; stroke-width: 1.6; }
 .env-btn svg * { vector-effect: non-scaling-stroke; }
+.olcu-sat { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.olcu-sat label { display: flex; align-items: center; gap: 6px; }
+.olcu-sat input { width: 80px; }
+.boyut-kutu { display: flex; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
+.boyut-sat { display: flex; align-items: center; gap: 6px; }
+.boyut-sat span { font-size: 14px; }
+.panel .boyut-btn { width: 46px; height: 42px; padding: 0; font-size: 24px; line-height: 1; margin-right: 0; }
 .gorunum-sec { width: 100%; padding: 8px; font-size: 15px; margin: 4px 0 8px; }
 .parca b { font-size: 14px; line-height: 1.1; }
 .parca small { font-size: 11px; }
@@ -84,7 +91,7 @@ h2 { font-size: 17px; }
 .duzen-form input { padding: 8px; font-size: 15px; }
 .duzen-form input[type=number] { width: 70px; }
 
-.paylasim { margin-top: 28px; padding: 14px; background: #fff; border: 1px solid #ccc; border-radius: 10px; display: grid; gap: 8px; }
+.paylasim { margin-top: 8px; padding: 14px; background: #fff; border: 1px solid #ccc; border-radius: 10px; display: grid; gap: 8px; }
 .paylasim h2, .paylasim p { margin: 0; }
 .paylasim form { display: grid; gap: 8px; }
 .paylasim input, .paylasim button { padding: 10px; font-size: 15px; }

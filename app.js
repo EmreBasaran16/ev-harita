@@ -10,8 +10,41 @@ let bekleyenUzak = null;    // eşten gelen ama o an ekrana uygulanamayan günce
 
 const VARSAYILAN_W = 28; // eşya kutusu genişliği (planın yüzdesi)
 const VARSAYILAN_H = 16; // eşya kutusu yüksekliği (planın yüzdesi)
-const MIN_W = 10;
-const MIN_H = 8;
+const ADIM_CM = 5;   // boyut düğmelerinin tek dokunuştaki değişimi (santimetre)
+const MIN_CM = 20;   // eşyanın en küçük kenarı (santimetre)
+const VARSAYILAN_OLCU = 4; // ölçüsü girilmemiş odanın varsayılan en/boy'u (metre)
+
+// Odanın ölçüsü (metre). Girilmemişse 4 x 4 varsayılır (kare plan).
+function odaOlcu(oda) {
+  return { en: oda.en > 0 ? oda.en : VARSAYILAN_OLCU, boy: oda.boy > 0 ? oda.boy : VARSAYILAN_OLCU };
+}
+
+// Odanın ölçüsünü değiştir. Eşyalar gerçek boyutunu ve yerini korur.
+// İlk kez ölçü giriliyorsa hazır eşyalar kataloğun gerçek boyutuna çekilir.
+function olcuUygula(oda, yeniEn, yeniBoy) {
+  const ilk = !(oda.en > 0 && oda.boy > 0);
+  const eski = odaOlcu(oda);
+  oda.esyalar.forEach(g => {
+    if (typeof g.x !== "number" || typeof g.w !== "number") return;
+    const it = envanterBul(g.tur);
+    if (ilk) {
+      if (!it) return; // özel eşyalar yüzde olarak kalır
+      const cx = g.x + g.w / 2, cy = g.y + g.h / 2;
+      const b = envanterBoyut(it, yeniEn, yeniBoy, (g.don || 0) % 180 === 90);
+      g.w = b.w; g.h = b.h;
+      g.x = sinirla(cx - g.w / 2, 0, 100 - g.w);
+      g.y = sinirla(cy - g.h / 2, 0, 100 - g.h);
+    } else {
+      const ox = eski.en / yeniEn, oy = eski.boy / yeniBoy;
+      g.x *= ox; g.w *= ox; g.y *= oy; g.h *= oy;
+      g.w = Math.min(g.w, 100); g.h = Math.min(g.h, 100);
+      g.x = sinirla(g.x, 0, 100 - g.w);
+      g.y = sinirla(g.y, 0, 100 - g.h);
+    }
+  });
+  oda.en = yeniEn;
+  oda.boy = yeniBoy;
+}
 const GORUNSUZ = "hsl(215, 12%, 48%)"; // görevi olmayan eşyanın rengi
 
 const SEKILLER = [
@@ -23,6 +56,11 @@ const SEKILLER = [
 // Kullanıcının yazdığı metni güvenle ekrana basmak için
 function guvenli(s) {
   return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+// Ondalıklı sayıyı Türkçe yaz (3.5 -> 3,5)
+function sayiYaz(n) {
+  return String(Math.round(n * 100) / 100).replace(".", ",");
 }
 
 function yeniId() {
@@ -183,8 +221,8 @@ function ozetCiz(ana) {
       girdiler.push({ o: oran(t), renk: renk(oran(t)), yazi: `${t.ad}: ${kalanYazi(t)}` });
     });
     girdiler.sort((a, b) => b.o - a.o);
-    const gorevsizSayi = oda.esyalar.filter(e => e.gorevler.length === 0).length;
-    const noktalar = noktaHtml([...girdiler.map(g => g.renk), ...Array(gorevsizSayi).fill(GORUNSUZ)]);
+    // Görevsiz eşyalar için nokta yok: sadece görevi olanlar (ve oda geneli görevler) gösterilir
+    const noktalar = noktaHtml(girdiler.map(g => g.renk));
 
     let not;
     if (oda.esyalar.length === 0 && girdiler.length === 0) {
@@ -201,10 +239,10 @@ function ozetCiz(ana) {
   ana.appendChild(izgara);
 
   // Tüm ev görevleri (hiçbir odaya ait değil: ör. süpür, evi sil)
-  if (bolum(ana, "ev", "Tüm ev görevleri", veri.evGenel.length, listeRenk(veri.evGenel))) {
+  if (bolum(ana, "ev", "Evin geneline görev", veri.evGenel.length, listeRenk(veri.evGenel))) {
     const evPanel = document.createElement("div");
     evPanel.className = "panel";
-    gorevListesi(evPanel, veri, "evGenel", "ev", "Henüz tüm eve ait görev yok (ör. Süpür, Evi sil).");
+    gorevListesi(evPanel, veri, "evGenel", "ev", "Henüz evin geneline görev yok (ör. Süpür, Evi sil).");
     ana.appendChild(evPanel);
   }
 
@@ -212,10 +250,20 @@ function ozetCiz(ana) {
     const form = document.createElement("form");
     form.className = "form";
     form.innerHTML = `<input id="odaAdInput" placeholder="Oda adı (ör. Çocuk odası)" required>
+      <div class="olcu-sat">
+        <label>En <input id="odaEnInput" type="number" min="0.5" max="30" step="0.1" inputmode="decimal" placeholder="m"></label>
+        <span>×</span>
+        <label>Boy <input id="odaBoyInput" type="number" min="0.5" max="30" step="0.1" inputmode="decimal" placeholder="m"></label>
+        <span>(isteğe bağlı)</span>
+      </div>
       <button type="submit">Oda ekle</button>`;
     form.onsubmit = e => {
       e.preventDefault();
-      veri.odalar.push({ id: Date.now(), ad: document.getElementById("odaAdInput").value, esyalar: [], genel: [] });
+      const yeniOda = { id: Date.now(), ad: document.getElementById("odaAdInput").value, esyalar: [], genel: [] };
+      const en = Number(document.getElementById("odaEnInput").value);
+      const boy = Number(document.getElementById("odaBoyInput").value);
+      if (en >= 0.5 && boy >= 0.5) { yeniOda.en = en; yeniOda.boy = boy; }
+      veri.odalar.push(yeniOda);
       acikBolum.yeniOda = false;
       kaydetVeCiz();
     };
@@ -243,6 +291,8 @@ function kodGoster(kod) {
 }
 
 function paylasimCiz(ana) {
+  // Katlanır: kapalıyken sadece küçük bir düğme
+  if (!bolum(ana, "paylas", "Eşle paylaş", null)) return;
   const kutu = document.createElement("div");
   kutu.className = "paylasim";
   const hata = document.createElement("p");
@@ -351,9 +401,40 @@ function odaCiz(ana) {
   baslik.textContent = oda.ad;
   ana.appendChild(baslik);
 
+  // Oda ölçüsü (metre): plan bu orana göre dikdörtgen çizilir
+  const olcu = odaOlcu(oda);
+  const olcusuz = !(oda.en > 0 && oda.boy > 0);
+  const minW = MIN_CM / olcu.en;   // en küçük genişlik (planın yüzdesi)
+  const minH = MIN_CM / olcu.boy;  // en küçük yükseklik (planın yüzdesi)
+  const olcuYazi = olcusuz ? "Oda ölçüsünü gir" : `Oda ölçüsü: ${sayiYaz(olcu.en)} × ${sayiYaz(olcu.boy)} m`;
+  if (bolum(ana, "olcu", olcuYazi, null)) {
+    const f = document.createElement("form");
+    f.className = "form olcu-form";
+    f.innerHTML = `<small>Odanın gerçek ölçüsü (metre). Eşyalar gerçek boyutunda görünür.</small>
+      <div class="olcu-sat">
+        <label>En <input name="en" type="number" min="0.5" max="30" step="0.1" required inputmode="decimal"></label>
+        <span>×</span>
+        <label>Boy <input name="boy" type="number" min="0.5" max="30" step="0.1" required inputmode="decimal"></label>
+        <span>m</span>
+      </div>
+      <button type="submit">Kaydet</button>`;
+    f.elements.en.value = olcusuz ? "" : olcu.en;
+    f.elements.boy.value = olcusuz ? "" : olcu.boy;
+    f.onsubmit = ev => {
+      ev.preventDefault();
+      const en = Number(f.elements.en.value), boy = Number(f.elements.boy.value);
+      if (!(en >= 0.5 && boy >= 0.5)) return;
+      olcuUygula(oda, en, boy);
+      acikBolum.olcu = false;
+      kaydetVeCiz();
+    };
+    ana.appendChild(f);
+  }
+
   // Plan alanı
   const plan = document.createElement("div");
   plan.className = "plan" + (duzenle ? " duzenleniyor" : "");
+  plan.style.aspectRatio = `${olcu.en} / ${olcu.boy}`;
   oda.esyalar.forEach(g => {
     const sirali = acilSirali(g);
     const enAcil = sirali[0];
@@ -409,8 +490,8 @@ function odaCiz(ana) {
           const bx = e.clientX, by = e.clientY, w0 = g.w, h0 = g.h;
           surukluyor = true;
           tutamac.onpointermove = ev => {
-            g.w = sinirla(w0 + (ev.clientX - bx) / r.width * 100, MIN_W, 100 - g.x);
-            g.h = sinirla(h0 + (ev.clientY - by) / r.height * 100, MIN_H, 100 - g.y);
+            g.w = sinirla(w0 + (ev.clientX - bx) / r.width * 100, minW, 100 - g.x);
+            g.h = sinirla(h0 + (ev.clientY - by) / r.height * 100, minH, 100 - g.y);
             parca.style.width = g.w + "%";
             parca.style.height = g.h + "%";
           };
@@ -441,7 +522,7 @@ function odaCiz(ana) {
       panel.innerHTML = "<p>Eşyaları sürükleyip yerleştir. Bir eşyaya dokunursan şeklini ve boyutunu değiştirebilirsin.</p>";
     } else {
       panel.innerHTML = `<b>${guvenli(secili.esya)}</b>
-        <small>Şekil seç. Boyutu değiştirmek için kutunun sağ alt köşesindeki siyah noktayı sürükle.</small>`;
+        <small>Şekil seç. Boyutu aşağıdaki − + düğmeleriyle ya da kutunun sağ alt köşesindeki siyah noktayı sürükleyerek değiştir.</small>`;
       const sec = document.createElement("select");
       sec.className = "gorunum-sec";
       sec.innerHTML = `<option value="">Görünüm: düz kutu</option>` +
@@ -454,10 +535,10 @@ function odaCiz(ana) {
           // Ad hâlâ eski türün hazır adıysa (kullanıcı özel bir ad vermediyse) adı da değiştir
           const hazirAd = eski ? secili.esya === eski.ad : ENVANTER.some(x => x.ad === secili.esya);
           if (hazirAd) secili.esya = yeni.ad;
-          // Boyut ve şekil de yeni türe uysun (döndürülmüşse en-boy yer değiştirir)
-          const yan = (secili.don || 0) % 180 === 90;
-          secili.w = yan ? yeni.h : yeni.w;
-          secili.h = yan ? yeni.w : yeni.h;
+          // Boyut ve şekil de yeni türe uysun (gerçek ölçüde; döndürülmüşse en-boy yer değiştirir)
+          const b = envanterBoyut(yeni, olcu.en, olcu.boy, (secili.don || 0) % 180 === 90);
+          secili.w = b.w;
+          secili.h = b.h;
           secili.sekil = yeni.sekil;
           secili.x = sinirla(secili.x, 0, 100 - secili.w);
           secili.y = sinirla(secili.y, 0, 100 - secili.h);
@@ -472,9 +553,10 @@ function odaCiz(ana) {
         don.className = "sekil-btn";
         don.textContent = "↻ Döndür";
         don.onclick = () => {
-          // 90 derece döndür: çizim döner, kutunun eni ile boyu yer değiştirir (merkez sabit)
+          // 90 derece döndür: çizim döner, kutunun gerçek eni ile boyu yer değiştirir (merkez sabit)
           const cx = secili.x + secili.w / 2, cy = secili.y + secili.h / 2;
-          const w = secili.h, h = secili.w;
+          const enCm = secili.w * olcu.en, boyCm = secili.h * olcu.boy; // yüzde x metre = santimetre
+          const w = Math.min(100, boyCm / olcu.en), h = Math.min(100, enCm / olcu.boy);
           secili.w = w;
           secili.h = h;
           secili.x = sinirla(cx - w / 2, 0, 100 - w);
@@ -491,6 +573,34 @@ function odaCiz(ana) {
         b.onclick = () => { secili.sekil = kod; kaydetVeCiz(); };
         panel.appendChild(b);
       });
+
+      // Boyut düğmeleri: köşeden sürüklemek zor olduğunda (özellikle küçük eşyalarda) dokunarak ayarla
+      const boyut = document.createElement("div");
+      boyut.className = "boyut-kutu";
+      [["Genişlik", "w", minW, olcu.en], ["Yükseklik", "h", minH, olcu.boy]].forEach(([ad, alan, min, metre]) => {
+        const sat = document.createElement("div");
+        sat.className = "boyut-sat";
+        const ust = alan === "w" ? 100 - secili.x : 100 - secili.y;
+        const adim = ADIM_CM / metre; // 5 cm, planın yüzdesi olarak
+        [["−", -adim], ["+", adim]].forEach(([isaret, fark], i) => {
+          const b = document.createElement("button");
+          b.className = "sekil-btn boyut-btn";
+          b.textContent = isaret;
+          b.setAttribute("aria-label", `${ad} ${isaret === "+" ? "artır" : "azalt"}`);
+          b.onclick = () => {
+            secili[alan] = sinirla(secili[alan] + fark, min, ust);
+            kaydetVeCiz();
+          };
+          if (i === 0) {
+            const et = document.createElement("span");
+            et.textContent = `${ad} ${Math.round(secili[alan] * metre)} cm`;
+            sat.appendChild(et);
+          }
+          sat.appendChild(b);
+        });
+        boyut.appendChild(sat);
+      });
+      panel.appendChild(boyut);
     }
 
   } else if (!secili) {
@@ -572,10 +682,11 @@ function odaCiz(ana) {
       if (it) {
         // Hazır eşya: türünü, boyutunu ve şeklini ayarla, boş bir köşeye koy
         yeni.tur = it.tur;
-        yeni.w = it.w;
-        yeni.h = it.h;
+        const b = envanterBoyut(it, olcu.en, olcu.boy, false);
+        yeni.w = b.w;
+        yeni.h = b.h;
         yeni.sekil = it.sekil;
-        const yer = bosYer(oda, it.w, it.h);
+        const yer = bosYer(oda, b.w, b.h);
         yeni.x = yer.x;
         yeni.y = yer.y;
       }
