@@ -112,6 +112,14 @@ function acilSirali(esya) {
   return [...esya.gorevler].sort((a, b) => oran(b) - oran(a));
 }
 
+// Süresi dolmuş (gecikmiş) görevi olan eşyanın üstünde tozlu/"bakımsız" görünüm: küçük toz bulutları
+function gecikmisMi(gorevler) {
+  return gorevler.some(t => oran(t) >= 1);
+}
+function tozHtml() {
+  return `<div class="toz" aria-hidden="true"><i></i><i></i><i></i></div>`;
+}
+
 // Renk listesinden küçük yuvarlak noktalar (sığmazsa alt satıra geçer)
 function noktaHtml(renkler, ekSinif) {
   const parcalar = renkler.map(r => `<i style="background:${r}"></i>`).join("");
@@ -365,6 +373,7 @@ function ozetCiz(ana) {
     ana.appendChild(evPanel);
   }
 
+  istatistikCiz(ana);
   gecmisCiz(ana);
 
   if (bolum(ana, "yeniOda", "+ Yeni oda ekle", null)) {
@@ -872,6 +881,8 @@ function acikPaneliCiz(kap, oda, olcu) {
 }
 
 // ---------- Oda içi (plan ekranı) ----------
+let odaAdDuzen = null; // adı şu an değiştirilen odanın id'si
+
 function odaCiz(ana) {
   const oda = veri.odalar.find(o => o.id === acikOdaId);
   konumGaranti(oda);
@@ -881,7 +892,7 @@ function odaCiz(ana) {
   const geri = document.createElement("button");
   geri.className = "geri";
   geri.textContent = "← Eve dön";
-  geri.onclick = () => { acikOdaId = null; odaListeModu = false; ciz(); };
+  geri.onclick = () => { acikOdaId = null; odaListeModu = false; odaAdDuzen = null; ciz(); };
   const mod = document.createElement("button");
   mod.className = "geri" + (duzenle ? " aktif" : "");
   mod.textContent = duzenle ? "✓ Bitti" : "✏️ Yerleştir";
@@ -915,9 +926,31 @@ function odaCiz(ana) {
   }
   ana.appendChild(ust);
 
-  const baslik = document.createElement("h2");
-  baslik.textContent = oda.ad;
-  ana.appendChild(baslik);
+  // Oda adı: başlığa dokununca yerinde değiştirilir (ekranı kalabalıklaştıran ayrı düğme yok, yanında küçük ✏️ ipucu)
+  if (odaAdDuzen === oda.id) {
+    const f = document.createElement("form");
+    f.className = "oda-ad-form";
+    f.innerHTML = `<input name="ad" maxlength="40" required aria-label="Oda adı"><button type="submit" aria-label="Kaydet">✓</button><button type="button" class="vazgec" aria-label="Vazgeç">✕</button>`;
+    f.elements.ad.value = oda.ad;
+    f.onsubmit = ev => {
+      ev.preventDefault();
+      const yeni = f.elements.ad.value.trim();
+      odaAdDuzen = null;
+      if (yeni && yeni !== oda.ad) { oda.ad = yeni; kaydetVeCiz(); } else ciz();
+    };
+    f.querySelector(".vazgec").onclick = () => { odaAdDuzen = null; ciz(); };
+    f.elements.ad.onkeydown = ev => { if (ev.key === "Escape") { odaAdDuzen = null; ciz(); } };
+    ana.appendChild(f);
+    setTimeout(() => { f.elements.ad.focus(); f.elements.ad.select(); }, 0);
+  } else {
+    const baslik = document.createElement("h2");
+    baslik.className = "oda-baslik";
+    baslik.innerHTML = `${guvenli(oda.ad)} <span class="duzenle-ipucu">✏️</span>`;
+    baslik.setAttribute("role", "button");
+    baslik.title = "Adı değiştirmek için dokun";
+    baslik.onclick = () => { odaAdDuzen = oda.id; ciz(); };
+    ana.appendChild(baslik);
+  }
 
   // Liste görünümü: planın yerine bu odanın görevleri, en acilden başlayarak
   if (odaListeModu) {
@@ -986,7 +1019,9 @@ function odaCiz(ana) {
       parca.classList.add("piksel");
       const noktalar = sirali.slice(0, 3).map(t => `<i style="background:${renk(oran(t))}"></i>`).join("");
       parca.innerHTML = `<img class="piksel-resim" alt="${guvenli(g.esya)}" src="${pikselSprite(g.tur, g.w * olcu.en, g.h * olcu.boy, g.don || 0)}">`
-        + (noktalar ? `<div class="gorev-noktalar">${noktalar}</div>` : "");
+        + (noktalar ? `<div class="gorev-noktalar">${noktalar}</div>` : "")
+        + (gecikmisMi(sirali) ? tozHtml() : "");
+      if (gecikmisMi(sirali)) parca.classList.add("gecikmis");
     } else {
       parca.style.background = enAcil ? renk(oran(enAcil)) : GORUNSUZ;
       parca.innerHTML = envanterSvg(g.tur, g.don) + `<b>${guvenli(g.esya)}</b><small>${enAcil ? kalanYazi(enAcil) : ""}</small>`
@@ -1485,15 +1520,81 @@ function seviyeBilgi(toplam) {
   return { seviye, ilerleme: kalan, gerek, ad: SEVIYE_ADLARI[Math.min(seviye - 1, SEVIYE_ADLARI.length - 1)] };
 }
 
+// ---------- Oyunlaştırma: seri, haftalık ortak hedef, rozetler ----------
+// Hepsi puan günlüğünden HESAPLANIR (ek veri tutulmaz). Tek kayıtlı ayar: veri.ayar = { hedef, odul } (haftalık hedef puanı + ödül yazısı).
+const HEDEF_VARSAYILAN = 40; // haftalık ortak hedef (puan); ev ekranındaki kartta değiştirilebilir
+
+function ayarlar() {
+  if (!veri.ayar || typeof veri.ayar !== "object") veri.ayar = {};
+  return veri.ayar;
+}
+
+function haftalikHedef() {
+  const h = Number(ayarlar().hedef);
+  return h > 0 ? h : HEDEF_VARSAYILAN;
+}
+
+function buHaftaPuani() {
+  const bas = haftaBasiMs(0);
+  return puanDeposu().kayitlar.filter(k => k.ts >= bas).reduce((s, k) => s + k.p, 0);
+}
+
+// Art arda gün serisi: bugün (ya da bugün henüz yoksa dünden geriye) her gün en az bir kayıt
+function seriBilgi() {
+  const gunler = new Set(puanDeposu().kayitlar.map(k => gunAnahtar(k.ts)));
+  const gunAnah = n => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - n); return gunAnahtar(d.getTime()); };
+  const bugunVar = gunler.has(gunAnah(0));
+  let n = bugunVar ? 0 : 1, seri = 0;
+  while (gunler.has(gunAnah(n))) { seri++; n++; }
+  let en = 0, cur = 0, onceki = null;
+  [...gunler].sort().forEach(a => {
+    const [y, m, g] = a.split("-").map(Number);
+    const t = new Date(y, m - 1, g, 12).getTime();
+    cur = (onceki !== null && Math.round((t - onceki) / GUN_MS) === 1) ? cur + 1 : 1;
+    onceki = t;
+    en = Math.max(en, cur);
+  });
+  return { seri, en: Math.max(en, seri), bugunVar };
+}
+
+// Rozetler: [simge, ad, ipucu, kazanıldı mı]
+function rozetler() {
+  const toplam = toplamPuan();
+  const { en } = seriBilgi();
+  const bas = haftaBasiMs(0);
+  const buHafta = puanDeposu().kayitlar.filter(k => k.ts >= bas && !k.elle);
+  const ikiKisi = OYUNCULAR.length > 1 && OYUNCULAR.every(o => buHafta.some(k => k.kim === o.id));
+  return [
+    ["🌱", "İlk adım", "İlk puanı kazan", toplam > 0],
+    ["🧹", "Isınma", "50 puana ulaş", toplam >= 50],
+    ["🏅", "Çalışkan", "250 puana ulaş", toplam >= 250],
+    ["👑", "Ev efsanesi", "1000 puana ulaş", toplam >= 1000],
+    ["🔥", "3 gün seri", "3 gün üst üste iş yap", en >= 3],
+    ["⚡", "Haftalık seri", "7 gün üst üste iş yap", en >= 7],
+    ["🌟", "İki hafta seri", "14 gün üst üste iş yap", en >= 14],
+    ["🏆", "Ay boyu", "30 gün üst üste iş yap", en >= 30],
+    ["🤝", "Takım", "Bu hafta ikiniz de iş yapın", ikiKisi],
+    ["🎯", "Hedef", "Bu haftanın hedefini tamamla", buHaftaPuani() >= haftalikHedef()],
+    ["⭐", "Seviye 5", "Seviye 5'e ulaş", seviyeBilgi(toplam).seviye >= 5]
+  ];
+}
+
 // Puan ekle. baz = emek puanı, faktor = 0..1 (süre dolma oranı). Ekrana kısa bir bildirim çıkar.
 function puanVer(kim, baz, faktor, ad, ref) {
   const d = puanDeposu();
   const once = seviyeBilgi(toplamPuan()).seviye;
+  const haftaOnce = buHaftaPuani();
   const p = Math.max(1, Math.round(baz * faktor));
   d.kayitlar.push({ id: yeniId(), kim, p, ts: Date.now(), ad, ref });
   while (d.kayitlar.length > MAX_KAYIT) d.arsiv = (d.arsiv || 0) + d.kayitlar.shift().p;
   const sonra = seviyeBilgi(toplamPuan());
-  if (sonra.seviye > once) bildirimGoster(`🎉 Seviye atladınız! Seviye ${sonra.seviye}: ${sonra.ad}`, `+${p} puan`);
+  const hedef = haftalikHedef();
+  const hedefTamam = haftaOnce < hedef && haftaOnce + p >= hedef;
+  const odul = String(ayarlar().odul || "").trim();
+  const parcalar = [];
+  if (sonra.seviye > once) parcalar.push(`🎉 Seviye atladınız! Seviye ${sonra.seviye}: ${sonra.ad}`);
+  if (hedefTamam) parcalar.push(`🎯 Haftalık hedef tamam!${odul ? " Ödül: " + odul : ""}`);
+  if (parcalar.length) bildirimGoster(parcalar.join(" "), `+${p} puan`);
   else bildirimGoster(`+${p} puan`);
 }
 
@@ -1519,6 +1620,7 @@ function bildirimGoster(yazi, alt) {
 function puanKartiCiz(ana) {
   const toplam = toplamPuan();
   const b = seviyeBilgi(toplam);
+  const seri = seriBilgi();
   const acik = !!acikBolum.puan;
   const kart = document.createElement("div");
   kart.className = "puan-kart";
@@ -1526,8 +1628,8 @@ function puanKartiCiz(ana) {
   // Kompakt tek satır: ⭐ Sv 3 [ilerleme çubuğu] 12/100. Ayrıntı dokununca açılır.
   kart.innerHTML = `<div class="puan-ust"><b>⭐ Sv ${b.seviye}</b>
     <div class="ilerleme"><i style="width:${Math.round(b.ilerleme / b.gerek * 100)}%"></i></div>
-    <small>${b.ilerleme}/${b.gerek}</small></div>`;
-  kart.onclick = () => { acikBolum.puan = !acik; ciz(); };
+    <small>${b.ilerleme}/${b.gerek}</small>${seri.seri > 0 ? `<span class="seri-rozet" title="Art arda ${seri.seri} gün">🔥 ${seri.seri}</span>` : ""}</div>`;
+  kart.onclick = () => { acikBolum.puan = !acik; panelDuzen = null; ciz(); };
 
   if (acik) {
     // Bu haftanın payı (pazartesiden itibaren)
@@ -1548,11 +1650,143 @@ function puanKartiCiz(ana) {
       html += `<div class="pay-cubuk">${OYUNCULAR.map(o => `<span style="width:${hafta[o.id] / haftaToplam * 100}%;background:${KIME_RENK[o.id]}"></span>`).join("")}</div>
         <p class="pay-yazi">${OYUNCULAR.map(o => `<span style="color:${KIME_RENK[o.id]}">${guvenli(o.ad)}: ${hafta[o.id]} puan (%${Math.round(hafta[o.id] / haftaToplam * 100)})</span>`).join(" · ")}</p>`;
     }
-    html += `<p class="sade">Ne zaman ne yapıldığı aşağıdaki "Geçmiş" bölümünde.</p>`;
+    // Haftalık ortak hedef
+    const hedef = haftalikHedef(), buHafta = buHaftaPuani();
+    const odul = String(ayarlar().odul || "").trim();
+    html += `<p class="alt-baslik">Haftalık hedef</p>
+      <div class="ilerleme hedef-cubuk"><i style="width:${Math.min(100, Math.round(buHafta / hedef * 100))}%"></i></div>
+      <p><b>${buHafta}</b> / ${hedef} puan${buHafta >= hedef ? " · 🎯 tamam!" : ""}</p>
+      ${odul ? `<p class="sade">🎁 Ödül: ${guvenli(odul)}</p>` : `<p class="sade">Hedefi tutturunca ne yapacağınızı yazın (ör. dışarıda yemek).</p>`}
+      <p class="sade">🔥 Seri: <b>${seri.seri}</b> gün${seri.bugunVar ? "" : " (bugün bir iş yapınca devam eder)"} · en uzun: ${seri.en} gün</p>`;
     detay.innerHTML = html;
+    // Hedef ve ödülü düzenleme (kart tıklaması detayı kapatmasın diye tıklamalar kartta durdurulur)
+    const duzenForm = document.createElement("div");
+    if (panelDuzen && panelDuzen.tur === "hedef") {
+      const f = document.createElement("form");
+      f.className = "duzen-form";
+      f.innerHTML = `<label class="emek-etiket">Haftalık hedef (puan)<input name="hedef" type="number" min="5" max="500" required></label>
+        <label class="emek-etiket">Ödül (isteğe bağlı)<input name="odul" maxlength="60" placeholder="ör. Dışarıda yemek"></label>
+        <div><button type="submit">Kaydet</button> <button type="button" class="vazgec">Vazgeç</button></div>`;
+      f.elements.hedef.value = hedef;
+      f.elements.odul.value = odul;
+      f.onsubmit = ev => {
+        ev.preventDefault();
+        const h = Math.round(Number(f.elements.hedef.value));
+        if (!(h >= 5)) return;
+        ayarlar().hedef = Math.min(h, 500);
+        ayarlar().odul = f.elements.odul.value.trim();
+        panelDuzen = null;
+        kaydetVeCiz();
+      };
+      f.querySelector(".vazgec").onclick = () => { panelDuzen = null; ciz(); };
+      duzenForm.appendChild(f);
+    } else {
+      const btn = document.createElement("button");
+      btn.className = "hafif";
+      btn.type = "button";
+      btn.textContent = "✏️ Hedefi / ödülü değiştir";
+      btn.onclick = () => { panelDuzen = { tur: "hedef" }; ciz(); };
+      duzenForm.appendChild(btn);
+    }
+    detay.appendChild(duzenForm);
+    // Rozetler
+    const roz = rozetler();
+    const rozetKap = document.createElement("div");
+    rozetKap.innerHTML = `<p class="alt-baslik">Rozetler (${roz.filter(r => r[3]).length}/${roz.length})</p>
+      <div class="rozetler">${roz.map(r => `<span class="rozet-kutu${r[3] ? " kazanildi" : ""}" title="${guvenli(r[2])}"><em>${r[3] ? r[0] : "🔒"}</em><small>${guvenli(r[1])}</small>${r[3] ? "" : `<small class="ipucu">${guvenli(r[2])}</small>`}</span>`).join("")}</div>
+      <p class="sade">Ne zaman ne yapıldığı aşağıdaki "Geçmiş" bölümünde.</p>`;
+    detay.appendChild(rozetKap);
+    detay.onclick = e => e.stopPropagation();
     kart.appendChild(detay);
   }
   ana.appendChild(kart);
+}
+
+// ---------- Haftalık özet ve istatistik ----------
+// Kaynak: puan günlüğü (geçmişle aynı; elle kayıtlar iş sayısına girer, puan vermez) + görevlerin anlık durumu.
+// Hafta pazartesi başlar. istHafta: 0 = bu hafta, 1 = geçen hafta ...
+let istHafta = 0;
+
+function haftaBasiMs(kaydir) {
+  const d = new Date();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7) - 7 * kaydir).getTime();
+}
+
+function haftaOzeti(kaydir) {
+  const bas = haftaBasiMs(kaydir);
+  const son = new Date(bas); son.setDate(son.getDate() + 7); // yaz saati kaymasına karşı takvimle ekle
+  const bitis = son.getTime();
+  const kayit = puanDeposu().kayitlar.filter(k => k.ts >= bas && k.ts < bitis);
+  const gunler = [0, 0, 0, 0, 0, 0, 0];
+  kayit.forEach(k => { gunler[Math.min(6, Math.floor((k.ts - bas) / GUN_MS))]++; });
+  const kisi = {};
+  OYUNCULAR.forEach(o => { kisi[o.id] = { is: 0, puan: 0 }; });
+  kayit.forEach(k => { if (kisi[k.kim]) { kisi[k.kim].is++; kisi[k.kim].puan += k.p; } });
+  const adlar = {};
+  kayit.forEach(k => { adlar[k.ad] = (adlar[k.ad] || 0) + 1; });
+  const enCok = Object.entries(adlar).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  return { bas, bitis, is: kayit.length, puan: kayit.reduce((s, k) => s + k.p, 0), gunler, kisi, enCok };
+}
+
+function istatistikCiz(ana) {
+  const bu = haftaOzeti(0);
+  if (!bolum(ana, "istatistik", "Haftalık özet ve istatistik", bu.is, "#7b4bd6")) return;
+
+  const kap = document.createElement("div");
+  kap.className = "panel istatistik";
+  const o = haftaOzeti(istHafta);
+  const onceki = haftaOzeti(istHafta + 1);
+  const gunAd = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
+  const bitisGun = new Date(o.bitis - GUN_MS);
+  const aralik = `${tarihYazi(o.bas)} – ${tarihYazi(bitisGun.getTime())}`;
+  const baslik = istHafta === 0 ? "Bu hafta" : istHafta === 1 ? "Geçen hafta" : `${istHafta} hafta önce`;
+  const fark = (a, b, birim) => {
+    const d = a - b;
+    if (d === 0) return `önceki haftayla aynı`;
+    return `önceki haftadan ${Math.abs(d)} ${birim} ${d > 0 ? "fazla ▲" : "az ▼"}`;
+  };
+
+  let html = `<div class="ist-nav"><button type="button" class="hafif" data-yon="1" aria-label="Önceki hafta">◀</button>
+    <div><b>${baslik}</b><small> ${aralik}</small></div>
+    <button type="button" class="hafif" data-yon="-1" aria-label="Sonraki hafta" ${istHafta === 0 ? "disabled" : ""}>▶</button></div>`;
+
+  if (o.is === 0) {
+    html += `<p class="sade">Bu haftada kayıt yok.</p>`;
+  } else {
+    html += `<p><b>${o.is}</b> iş · <b>${o.puan}</b> puan</p>
+      <p class="sade">${fark(o.is, onceki.is, "iş")}</p>`;
+    // Kişi payı (iş sayısına göre)
+    html += `<div class="pay-cubuk">${OYUNCULAR.map(k => `<span style="width:${o.kisi[k.id].is / o.is * 100}%;background:${KIME_RENK[k.id]}"></span>`).join("")}</div>
+      <p class="pay-yazi">${OYUNCULAR.map(k => `<span style="color:${KIME_RENK[k.id]}">${guvenli(k.ad)}: ${o.kisi[k.id].is} iş · ${o.kisi[k.id].puan} puan</span>`).join(" · ")}</p>`;
+    // Günlere dağılım
+    const en = Math.max(...o.gunler, 1);
+    html += `<p class="alt-baslik">Hangi gün ne kadar</p><div class="ist-gunler">${o.gunler.map((n, i) =>
+      `<div><span class="ist-cubuk" style="height:${Math.round(n / en * 48) + (n > 0 ? 4 : 0)}px"></span><small>${n || ""}</small><small>${gunAd[i]}</small></div>`).join("")}</div>`;
+    if (o.enCok.length) {
+      html += `<p class="alt-baslik">En çok yapılanlar</p>` + o.enCok.map(([ad, n]) => `<div class="gun-satir"><span class="gun-ad">${guvenli(ad)}</span><small>${n} kez</small></div>`).join("");
+    }
+  }
+
+  // Son 6 haftanın gidişi (iş sayısı)
+  const hafta6 = [5, 4, 3, 2, 1, 0].map(n => ({ n, ...haftaOzeti(n) }));
+  const en6 = Math.max(...hafta6.map(h => h.is), 1);
+  html += `<p class="alt-baslik">Son 6 hafta (iş sayısı)</p><div class="ist-gunler">${hafta6.map(h =>
+    `<div><span class="ist-cubuk${h.n === istHafta ? " secili" : ""}" style="height:${Math.round(h.is / en6 * 48) + (h.is > 0 ? 4 : 0)}px"></span><small>${h.is || ""}</small><small>${tarihYazi(h.bas).replace(" ", " ")}</small></div>`).join("")}</div>`;
+
+  // Şu anki durum: gecikenler ve en acil görevler
+  const gorevler = tumGorevler(null);
+  const gecikmis = gorevler.filter(g => oran(g.t) >= 1);
+  html += `<p class="alt-baslik">Şu an</p><p>${gecikmis.length > 0 ? `<b>${gecikmis.length}</b> görev gecikmiş` : "Geciken görev yok 🎉"} · ${gorevler.length} tekrar eden görev</p>`;
+  gorevler.slice(0, 3).filter(g => oran(g.t) > 0.5).forEach(g => {
+    html += `<div class="gun-satir"><span class="nokta" style="background:${renk(oran(g.t))}"></span><span class="gun-ad">${guvenli(g.t.ad)} · ${guvenli(g.baglam)}</span><small>${kalanYazi(g.t)}</small></div>`;
+  });
+  html += `<p class="sade">Veriler puan günlüğünden gelir; günlük en fazla son ${MAX_KAYIT} kaydı tutar.</p>`;
+
+  kap.innerHTML = html;
+  kap.querySelectorAll("[data-yon]").forEach(b => {
+    b.onclick = () => { istHafta = Math.max(0, istHafta + Number(b.dataset.yon)); ciz(); };
+  });
+  ana.appendChild(kap);
 }
 
 // ---------- Geçmiş (hangi gün neler yapıldı) ----------
