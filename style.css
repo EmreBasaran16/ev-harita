@@ -308,18 +308,15 @@ input:focus, select:focus, textarea:focus { outline: 3px solid rgba(47,158,68,.3
 
 /* Eşya durumu efektleri (hepsi eşyanın KENDİ içinde kalır): temiz = parıltı, nötr = efekt yok, kirli = leke + (çok kirliyse) sinek */
 .toz, .parilti { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 3; }
-/* Kir: koyu zeytin-kahve lekeler (beyaz toz değil; "pis" hissi). Yavaşça nabız atar. */
-.toz i { position: absolute; width: 13px; height: 11px; border-radius: 45% 55% 50% 50% / 55% 45% 55% 45%;
-  background: radial-gradient(ellipse at 40% 40%, rgba(58,46,28,.85) 0%, rgba(88,96,40,.7) 55%, rgba(88,96,40,0) 78%);
+/* Kir: koyu zeytin-kahve lekeler ve küçük kir tanecikleri. Yavaşça YUKARI süzülerek belirir ve solar;
+   her turun sonunda (görünmezken) JS onu eşyanın içinde rastgele yeni bir yere taşır. */
+.toz i { position: absolute; width: 12px; height: 10px; border-radius: 45% 55% 50% 50% / 55% 45% 55% 45%; filter: blur(.4px);
+  background: radial-gradient(ellipse at 40% 40%, rgba(62,50,28,.9) 0%, rgba(92,102,44,.72) 55%, rgba(92,102,44,0) 80%);
   animation: leke-belir 5s ease-in-out infinite; }
-
-.toz i:nth-child(2) { width: 10px; height: 9px; border-radius: 55% 45% 45% 55%; }
-.toz i:nth-child(3) { width: 15px; height: 12px; }
-.toz i:nth-child(4) { width: 10px; height: 9px; border-radius: 50% 50% 40% 60%; }
-.toz-1 i { width: 11px; height: 9px; }
-/* Leke yavaşça belirir, durur, solar; her turun sonunda (görünmezken) JS onu rastgele yeni yere taşır */
-@keyframes leke-belir { 0% { opacity: 0; transform: scale(.5); } 22% { opacity: 1; transform: scale(1.05); } 70% { opacity: .9; transform: scale(1); } 100% { opacity: 0; transform: scale(.9); } }
-/* Çok kirli (kırmızı): küçük bir sinek eşyanın üstünde dolanır */
+.toz i:nth-child(4n+2) { width: 8px; height: 7px; border-radius: 55% 45% 45% 55%; }
+.toz i:nth-child(5n) { width: 16px; height: 12px; }
+.toz i:nth-child(3n) { width: 4px; height: 4px; border-radius: 50%; background: #3b2f1c; filter: none; }
+@keyframes leke-belir { 0% { opacity: 0; transform: translateY(8px) scale(.5); } 18% { opacity: 1; transform: translateY(2px) scale(1.05); } 78% { opacity: .9; } 100% { opacity: 0; transform: translateY(-14px) scale(.95); } }/* Çok kirli (kırmızı): küçük bir sinek eşyanın üstünde dolanır */
 .sinek { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: #1c140c; box-shadow: -2px -2px 0 -0.5px rgba(255,255,255,.7), 2px -2px 0 -0.5px rgba(255,255,255,.7); animation: sinek-uc 4.2s linear infinite; }
 @keyframes sinek-uc { 0% { left: 15%; top: 30%; } 18% { left: 62%; top: 22%; } 34% { left: 48%; top: 58%; } 52% { left: 80%; top: 45%; } 70% { left: 28%; top: 70%; } 86% { left: 40%; top: 35%; } 100% { left: 15%; top: 30%; } }
 .tozlu-1 .piksel-resim, .sahne-esya.tozlu-1 img { filter: sepia(.15) saturate(.9) brightness(.97); }

@@ -132,7 +132,7 @@ document.addEventListener("animationiteration", e => {
   }
 });
 function tozHtml(seviye) {
-  const n = seviye === 1 ? 1 : seviye === 2 ? 2 : 4;
+  const n = seviye === 1 ? 2 : seviye === 2 ? 4 : 6; // yoğunluk: kirlendikçe aynı anda daha çok leke/tanecik
   return `<div class="toz toz-${seviye}" aria-hidden="true">${Array.from({ length: n }, () => rastgeleParca(5)).join("")}${seviye === 3 ? '<span class="sinek"></span>' : ""}</div>`;
 }
 // Yeni temizlenmiş eşya (en acil görevi bile %15'in altında): parıltı. Sonra nötr, sonra kirlenme.
