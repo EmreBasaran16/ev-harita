@@ -523,9 +523,13 @@ function sahneCiz(oda, olcu) {
     resim.alt = g.esya;
     resim.src = tuval.toDataURL();
     kutu.appendChild(resim);
-    if (typeof gecikmisMi === "function" && gecikmisMi(sirali)) {
-      kutu.classList.add("gecikmis");
-      kutu.insertAdjacentHTML("beforeend", tozHtml());
+    const tozSv = typeof tozSeviye === "function" ? tozSeviye(sirali) : 0;
+    if (tozSv) {
+      kutu.classList.add("tozlu", "tozlu-" + tozSv);
+      kutu.insertAdjacentHTML("beforeend", tozHtml(tozSv));
+    } else if (typeof temizMi === "function" && temizMi(sirali)) {
+      kutu.classList.add("temiz");
+      kutu.insertAdjacentHTML("beforeend", parildaHtml());
     }
     if (sirali.length > 0) {
       const n = document.createElement("div");

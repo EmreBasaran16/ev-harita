@@ -113,11 +113,34 @@ function acilSirali(esya) {
 }
 
 // Süresi dolmuş (gecikmiş) görevi olan eşyanın üstünde tozlu/"bakımsız" görünüm: küçük toz bulutları
-function gecikmisMi(gorevler) {
-  return gorevler.some(t => oran(t) >= 1);
+// Seviye: 0 yok (yeşil/sarı), 1 turuncuya yaklaşırken az, 2 turuncu-kırmızı arası orta, 3 kırmızı/gecikmiş çok
+function tozSeviye(gorevler) {
+  const en = Math.max(0, ...gorevler.map(oran));
+  return en >= 0.95 ? 3 : en >= 0.8 ? 2 : en >= 0.6 ? 1 : 0;
 }
-function tozHtml() {
-  return `<div class="toz" aria-hidden="true"><i></i><i></i><i></i></div>`;
+// Efekt parçacıkları rastgele yerde ve rastgele zamanda başlar; her animasyon turu bitince (görünmezken) yeni rastgele yere taşınır
+function rastgeleParca(sure) {
+  const yer = () => `left:${(8 + Math.random() * 72).toFixed(0)}%;top:${(12 + Math.random() * 68).toFixed(0)}%`;
+  const d = (sure * (0.8 + Math.random() * 0.5)).toFixed(1);
+  return `<i style="${yer()};animation-duration:${d}s;animation-delay:-${(Math.random() * sure).toFixed(1)}s"></i>`;
+}
+document.addEventListener("animationiteration", e => {
+  const t = e.target;
+  if (t && t.matches && t.matches(".toz i, .parilti i")) {
+    t.style.left = (8 + Math.random() * 72).toFixed(0) + "%";
+    t.style.top = (12 + Math.random() * 68).toFixed(0) + "%";
+  }
+});
+function tozHtml(seviye) {
+  const n = seviye === 1 ? 1 : seviye === 2 ? 2 : 4;
+  return `<div class="toz toz-${seviye}" aria-hidden="true">${Array.from({ length: n }, () => rastgeleParca(5)).join("")}${seviye === 3 ? '<span class="sinek"></span>' : ""}</div>`;
+}
+// Yeni temizlenmiş eşya (en acil görevi bile %15'in altında): parıltı. Sonra nötr, sonra kirlenme.
+function temizMi(gorevler) {
+  return gorevler.length > 0 && Math.max(...gorevler.map(oran)) < 0.15;
+}
+function parildaHtml() {
+  return `<div class="parilti" aria-hidden="true">${rastgeleParca(2.6) + rastgeleParca(2.6) + rastgeleParca(2.6)}</div>`;
 }
 
 // Renk listesinden küçük yuvarlak noktalar (sığmazsa alt satıra geçer)
@@ -1020,8 +1043,10 @@ function odaCiz(ana) {
       const noktalar = sirali.slice(0, 3).map(t => `<i style="background:${renk(oran(t))}"></i>`).join("");
       parca.innerHTML = `<img class="piksel-resim" alt="${guvenli(g.esya)}" src="${pikselSprite(g.tur, g.w * olcu.en, g.h * olcu.boy, g.don || 0)}">`
         + (noktalar ? `<div class="gorev-noktalar">${noktalar}</div>` : "")
-        + (gecikmisMi(sirali) ? tozHtml() : "");
-      if (gecikmisMi(sirali)) parca.classList.add("gecikmis");
+        + (tozSeviye(sirali) ? tozHtml(tozSeviye(sirali)) : "")
+        + (temizMi(sirali) ? parildaHtml() : "");
+      if (tozSeviye(sirali)) parca.classList.add("tozlu", "tozlu-" + tozSeviye(sirali));
+      if (temizMi(sirali)) parca.classList.add("temiz");
     } else {
       parca.style.background = enAcil ? renk(oran(enAcil)) : GORUNSUZ;
       parca.innerHTML = envanterSvg(g.tur, g.don) + `<b>${guvenli(g.esya)}</b><small>${enAcil ? kalanYazi(enAcil) : ""}</small>`

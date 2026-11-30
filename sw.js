@@ -1,6 +1,6 @@
 // Service worker: uygulama dosyalarını telefona kaydeder, internet yokken de açılır.
 // Dosyaları güncellediğinde SURUM numarasını artır ki telefonlar yeni sürümü alsın.
-const SURUM = "v40";
+const SURUM = "v45";
 const DOSYALAR = [
   "./",
   "index.html",
